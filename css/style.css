@@ -129,3 +129,94 @@ code { padding: 2px 4px; border-radius: 4px; background: var(--surface-soft); fo
 @media (max-width: 900px) { .header-inner { min-height: 72px; }.brand-copy { display: none; }.menu-toggle { display: inline-grid; place-items: center; }.main-nav { position: absolute; top: 72px; left: 0; right: 0; display: none; flex-wrap: wrap; padding: 12px 22px; border-bottom: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); }.main-nav.is-open { display: flex; }.header-actions { margin-left: auto; }.hero { grid-template-columns: 1fr .72fr; }.hero-copy { padding-left: 35px; }.card-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }.home-grid { grid-template-columns: 1fr 1fr; }.campus-layout { grid-template-columns: 1fr; }.campus-visual { grid-template-columns: 1fr 1fr; }.campus-illustration { min-height: 240px; }.form-layout { grid-template-columns: 1fr; }.side-note { position: static; } }
 @media (max-width: 640px) { .container { width: min(100% - 28px, 520px); }.header-inner { width: calc(100% - 28px); }.icon-button { display: none; }.header-actions .button-quiet { display: none; }.hero { grid-template-columns: 1fr; min-height: 0; border-radius: 22px; }.hero-copy { padding: 35px 25px 20px; }.hero h1 { font-size: 35px; }.hero-copy > p { font-size: 11px; }.hero-art { min-height: 240px; }.hero-building { bottom: 29px; transform: translateX(-50%) scale(.78); transform-origin: bottom center; }.hero-card-top { top: 15px; left: 8%; }.hero-card-bottom { right: 5%; bottom: 20px; }.hero-stamp { top: 15px; right: 15%; }.home-grid { grid-template-columns: 1fr; }.quote-of-day-panel, .welcome-panel { min-height: 0; padding: 22px; }.quick-section { margin-top: 32px; }.section-heading { align-items: flex-start; flex-direction: column; gap: 5px; }.quick-grid { grid-template-columns: repeat(2,1fr); gap: 9px; }.quick-card { min-height: 122px; padding: 14px; }.quick-card strong { font-size: 11px; }.quick-card small { font-size: 8px; }.tab-panel { padding: 26px 0 55px; }.page-heading { align-items: flex-start; flex-direction: column; margin-bottom: 19px; }.page-heading h1 { font-size: 31px; }.page-heading p { font-size: 11px; }.filter-bar { align-items: stretch; flex-direction: column; }.chip-row { gap: 5px; }.chip { padding: 7px 9px; font-size: 9px; }.search-field { max-width: none; flex: 1; }.card-grid { grid-template-columns: 1fr; }.wishes-list { grid-template-columns: 1fr; }.glossary-list { grid-template-columns: 1fr; }.resource-grid { gap: 8px; }.resource-card { min-height: 130px; padding: 13px; }.resource-card strong { font-size: 10px; }.campus-visual { grid-template-columns: 1fr; }.campus-illustration { min-height: 190px; }.form-panel { padding: 18px; }.form-two { grid-template-columns: 1fr; }.form-actions { flex-direction: column; }.form-actions .button { width: 100%; }.footer-main { align-items: flex-start; flex-direction: column; }.footer-links { flex-wrap: wrap; gap: 8px 15px; }.footer-bottom { flex-direction: column; gap: 5px; }.site-footer { padding: 27px 20px 16px; }.share-actions { grid-template-columns: repeat(2,1fr); }.modal { padding: 25px 19px; }.share-url-row { flex-direction: column; }.share-url-row .button { width: 100%; }.qr-row { align-items: flex-start; }.quote-feature { padding: 25px 22px; }.quote-feature blockquote { font-size: 21px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
+
+/* Typography update: larger, easier-to-read text across the site. */
+body { font-size: 16px; line-height: 1.7; }
+.brand-copy strong { font-size: 14px; }
+.brand-copy small { font-size: 12px; }
+.nav-link, .footer-link { font-size: 13px; }
+.button { font-size: 14px; }
+.button-small { font-size: 12px; }
+.eyebrow { font-size: 10px; }
+.hero-copy > p { font-size: 16px; }
+.hero-note { font-size: 12px; }
+.hero-card span { font-size: 9px; }
+.hero-stamp { font-size: 9px; }
+.pill { font-size: 11px; }
+.panel h2, .section-heading h2 { font-size: 23px; }
+.quote-of-day-panel blockquote { font-size: 19px; }
+.quote-byline { font-size: 12px; }
+.text-link { font-size: 13px; }
+.starter-list strong { font-size: 13px; }
+.starter-list small { font-size: 12px; }
+.section-heading > p { font-size: 13px; }
+.quick-card strong { font-size: 15px; }
+.quick-card small { font-size: 12px; }
+.page-heading p { font-size: 14px; }
+.chip { font-size: 12px; }
+.search-field input { font-size: 13px; }
+.field-label { font-size: 12px; }
+.field-label select, .field-label input, .field-label textarea { font-size: 14px; }
+.card-category { font-size: 10px; }
+.moderation-label { font-size: 10px; }
+.content-card h3 { font-size: 18px; }
+.content-card p { font-size: 13px; }
+.content-card .card-meta { font-size: 11px; }
+.reaction-button { font-size: 11px; }
+.empty-state { font-size: 13px; }
+.empty-state strong { font-size: 16px; }
+.notice { font-size: 13px; }
+.template-card .format-hint, .template-card .checklist { font-size: 12px; }
+.mini-button { font-size: 12px; }
+.teacher-tips strong, .teacher-tips ul { font-size: 12px; }
+.quote-card blockquote { font-size: 16px; }
+.toggle-filter { font-size: 12px; }
+.wish-item, .wish-item strong { font-size: 13px; }
+.glossary-item summary { font-size: 14px; }
+.glossary-item p { font-size: 13px; }
+.glossary-category { font-size: 10px; }
+.timeline-marker { font-size: 13px; }
+.timeline-content h3 { font-size: 14px; }
+.timeline-content > p, .milestone-checks label { font-size: 12px; }
+.campus-visual p, .faq-list p { font-size: 13px; }
+.resource-card strong { font-size: 14px; }
+.resource-card small { font-size: 12px; }
+.faq-list summary { font-size: 13px; }
+.form-heading h2 { font-size: 20px; }
+.required-note, .muted { font-size: 11px; }
+.form-panel .field-label { font-size: 13px; }
+.form-panel .field-label input, .form-panel .field-label select, .form-panel .field-label textarea { font-size: 14px; }
+.consent-line { font-size: 12px; }
+.form-status { font-size: 12px; }
+.side-note p, .side-note li { font-size: 13px; }
+.small { font-size: 10px !important; }
+.local-history h4 { font-size: 13px; }
+.history-item { font-size: 11px; }
+.footer-brand strong { font-size: 14px; }
+.footer-brand p, .footer-link { font-size: 12px; }
+.footer-bottom { font-size: 10px; }
+.modal > p { font-size: 13px; }
+.share-url-row input { font-size: 13px; }
+.share-action strong { font-size: 12px; }
+.share-action small, .qr-row small { font-size: 11px; }
+.qr-row strong { font-size: 13px; }
+.toast { font-size: 13px; }
+
+/* Touch-friendly sizing and balanced text on phones. */
+@media (max-width: 640px) {
+  .hero-copy > p { font-size: 14px; }
+  .hero-note { font-size: 11px; }
+  .quick-card strong { font-size: 14px; }
+  .quick-card small { font-size: 11px; }
+  .page-heading p { font-size: 13px; }
+  .chip { font-size: 11px; }
+  .search-field input { font-size: 14px; }
+  .field-label { font-size: 12px; }
+  .field-label select, .field-label input, .field-label textarea { min-height: 44px; font-size: 15px; }
+  .content-card p { font-size: 13px; }
+  .resource-card strong { font-size: 13px; }
+  .resource-card small { font-size: 11px; }
+  .form-panel .field-label input, .form-panel .field-label select, .form-panel .field-label textarea { min-height: 46px; font-size: 15px; }
+  .consent-line { font-size: 12px; }
+  .footer-bottom { font-size: 10px; }
+}
