@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#16243a">
+  <meta name="description" content="Небольшой навигатор для первокурсников историко-политологического факультета ПГНИУ: лайфхаки, шаблоны, преподаватели, словарь и полезные ссылки.">
+  <title>ИПФ — навигатор первокурсника</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <!-- Аналитика: раскомментируйте и вставьте свой идентификатор Яндекс.Метрики.
+  <script type="text/javascript">
+    (function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+    m[i].l=1*new Date();for(var j=0;j<document.scripts.length;j++){if(document.scripts[j].src===r)return;}
+    k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
+    })(window, document, "script", "https://mc.yandex.ru/metrika/tag.js", "ym");
+    ym(YOUR_COUNTER_ID, "init", {clickmap:true, trackLinks:true, accurateTrackBounce:true});
+  </script>
+  <noscript><div><img src="https://mc.yandex.ru/watch/YOUR_COUNTER_ID" style="position:absolute; left:-9999px;" alt=""></div></noscript>
+  -->
+  <!-- Google Analytics 4 — альтернативный вариант; не включайте оба счётчика без необходимости.
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-XXXXXXXXXX');
+  </script>
+  -->
+</head>
+<body>
+  <a class="skip-link" href="#main">Перейти к содержимому</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="brand" href="#home" aria-label="ИПФ — на главную" data-home-link>
+        <span class="brand-mark">ИПФ</span>
+        <span class="brand-copy"><strong>Навигатор первокурсника</strong><small>ПГНИУ · студенческий проект</small></span>
+      </a>
+      <nav class="main-nav" id="mainNav" aria-label="Основная навигация">
+        <button class="nav-link is-active" data-tab="home">Главная</button>
+        <button class="nav-link" data-tab="lifehacks">Лайфхаки</button>
+        <button class="nav-link" data-tab="templates">Шаблоны</button>
+        <button class="nav-link" data-tab="teachers">Преподаватели</button>
+        <button class="nav-link" data-tab="quotes">Цитаты</button>
+        <button class="nav-link" data-tab="spots">Где поесть</button>
+        <button class="nav-link" data-tab="glossary">Словарик</button>
+        <button class="nav-link" data-tab="campus">Кампус и FAQ</button>
+      </nav>
+      <div class="header-actions">
+        <button class="icon-button" id="themeToggle" type="button" aria-label="Переключить тему" title="Переключить тему">☾</button>
+        <button class="button button-small button-quiet" data-open-share type="button">Поделиться</button>
+        <button class="button button-small button-outline" data-open-report type="button">Сообщить об ошибке</button>
+        <button class="menu-toggle" id="menuToggle" type="button" aria-label="Открыть меню" aria-expanded="false">☰</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="container">
+    <section class="tab-panel is-active" id="tab-home" data-panel="home">
+      <div class="hero">
+        <div class="hero-copy">
+          <span class="eyebrow">ТВОЙ ПЕРВЫЙ СЕМЕСТР · ИПФ ПГНИУ</span>
+          <h1>Добро пожаловать.<br><span>Теперь ты часть ИПФ.</span></h1>
+          <p>Собрали в одном месте то, что обычно узнают по кусочкам: как устроена учёба, где искать материалы, что значат университетские сокращения и к кому обратиться за помощью.</p>
+          <div class="hero-actions">
+            <button class="button button-primary" data-tab="lifehacks">Забрать лайфхаки <span aria-hidden="true">↗</span></button>
+            <button class="button button-glass" data-open-share type="button">Поделиться сайтом</button>
+          </div>
+          <div class="hero-note"><span class="status-dot"></span> Неофициальный студенческий навигатор. Проверяй важные правила в ЕТИС и на сайте университета.</div>
+        </div>
+        <div class="hero-art" role="img" aria-label="Иллюстрация университета и книг">
+          <div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div>
+          <div class="hero-card hero-card-top"><span>ИСТОРИЯ</span><strong>Факты<br>и источники</strong><i>⌁</i></div>
+          <div class="hero-building"><div class="building-roof"></div><div class="building-body"><div class="building-columns"></div><div class="building-door"></div></div><div class="building-base"></div></div>
+          <div class="hero-card hero-card-bottom"><span>ПЕРВЫЙ СЕМЕСТР</span><strong>Всё<br>получится.</strong><i>✳</i></div>
+          <div class="hero-stamp">ПГНИУ<br><b>ИПФ</b></div>
+        </div>
+      </div>
+
+      <div class="home-grid">
+        <article class="panel quote-of-day-panel">
+          <div class="panel-heading"><div><span class="eyebrow">НА СЕГОДНЯ</span><h2>Цитата дня</h2></div><span class="pill pill-soft">✦ немного мотивации</span></div>
+          <blockquote id="homeQuote"><p>Загружаем цитату...</p></blockquote>
+          <div class="quote-byline" id="homeQuoteByline"></div>
+          <button class="text-link" data-tab="quotes">Все цитаты <span>→</span></button>
+        </article>
+        <article class="panel welcome-panel">
+          <span class="eyebrow">НЕ ПОТЕРЯЙСЯ</span>
+          <h2>Три вещи на старте</h2>
+          <div class="starter-list">
+            <div><span class="starter-number">01</span><p><strong>Проверь ЕТИС</strong><small>Расписание, аудитории и объявления.</small></p></div>
+            <div><span class="starter-number">02</span><p><strong>Разберись с БРС</strong><small>Уточни баллы и контрольные точки по каждому предмету.</small></p></div>
+            <div><span class="starter-number">03</span><p><strong>Познакомься с людьми</strong><small>Старшекурсники и тьюторы часто знают полезные детали.</small></p></div>
+          </div>
+        </article>
+      </div>
+
+      <section class="quick-section">
+        <div class="section-heading"><div><span class="eyebrow">БЫСТРЫЙ ДОСТУП</span><h2>Куда заглянуть?</h2></div><p>Выбирай раздел — не нужно листать весь сайт.</p></div>
+        <div class="quick-grid">
+          <button class="quick-card" data-tab="lifehacks"><span class="quick-icon">✦</span><strong>Лайфхаки</strong><small>Советы студентов</small><span class="quick-arrow">↗</span></button>
+          <button class="quick-card" data-tab="templates"><span class="quick-icon">▤</span><strong>Шаблоны работ</strong><small>Рефераты и проекты</small><span class="quick-arrow">↗</span></button>
+          <button class="quick-card" data-tab="teachers"><span class="quick-icon">◉</span><strong>Преподаватели</strong><small>Кафедры и дисциплины</small><span class="quick-arrow">↗</span></button>
+          <button class="quick-card" data-tab="glossary"><span class="quick-icon">Aa</span><strong>Словарик</strong><small>БРС, ЕТИС и другое</small><span class="quick-arrow">↗</span></button>
+          <button class="quick-card" data-tab="campus"><span class="quick-icon">⌖</span><strong>Кампус и FAQ</strong><small>Полезные маршруты</small><span class="quick-arrow">↗</span></button>
+          <button class="quick-card quick-card-accent" data-tab="contribute"><span class="quick-icon">＋</span><strong>Добавить материал</strong><small>Поделись опытом</small><span class="quick-arrow">↗</span></button>
+        </div>
+      </section>
+    </section>
+
+    <section class="tab-panel" id="tab-lifehacks" data-panel="lifehacks">
+      <div class="page-heading"><div><span class="eyebrow">ОПЫТ СТУДЕНТОВ</span><h1>Лайфхаки <span>без лишней паники.</span></h1><p>Небольшие советы, которые помогают освоиться в учёбе и университетской жизни.</p></div><button class="button button-primary" data-tab="contribute">＋ Добавить свой совет</button></div>
+      <div class="filter-bar"><div class="chip-row" id="lifehackFilters"><button class="chip is-selected" data-filter="all">Все</button><button class="chip" data-filter="Учёба и пары">Учёба и пары</button><button class="chip" data-filter="Кампус и быт">Кампус и быт</button><button class="chip" data-filter="Актив и социализация">Актив и социализация</button><button class="chip" data-filter="От студентов">От студентов</button></div><label class="search-field"><span>⌕</span><input id="lifehackSearch" type="search" placeholder="Найти совет..."></label></div>
+      <div class="card-grid" id="lifehacksGrid" aria-live="polite"></div>
+    </section>
+
+    <section class="tab-panel" id="tab-templates" data-panel="templates">
+      <div class="page-heading"><div><span class="eyebrow">УЧЕБНЫЕ МАТЕРИАЛЫ</span><h1>Шаблоны <span>для твоих работ.</span></h1><p>Стартовые заготовки, которые можно скачать и адаптировать под требования преподавателя.</p></div></div>
+      <div class="notice notice-warm"><strong>Важно:</strong> это базовые заготовки, а не официальный стандарт факультета. Перед сдачей сверь оформление с методичкой кафедры и требованиями преподавателя.</div>
+      <div class="filter-bar filter-bar-stack"><label class="field-label">Предмет / направление<select id="templateSubject"><option value="all">Все предметы</option></select></label><div class="chip-row" id="templateTypeFilters"><button class="chip is-selected" data-filter="all">Все</button><button class="chip" data-filter="Реферат">Реферат</button><button class="chip" data-filter="Курсовая">Курсовая</button><button class="chip" data-filter="Проект / презентация">Проект / презентация</button><button class="chip" data-filter="Эссе / конспект источника">Эссе / конспект источника</button></div><label class="search-field"><span>⌕</span><input id="templateSearch" type="search" placeholder="Поиск по предмету или названию..."></label></div>
+      <div class="card-grid" id="templatesGrid"></div>
+    </section>
+
+    <section class="tab-panel" id="tab-teachers" data-panel="teachers">
+      <div class="page-heading"><div><span class="eyebrow">ЛЮДИ И КАФЕДРЫ</span><h1>Преподаватели <span>ИПФ.</span></h1><p>Раздел наполняется проверенными данными. Добавляй официальные профили и дисциплины, не пересказывая слухи.</p></div><button class="button button-primary" data-prefill-teacher>Добавить лайфхак</button></div>
+      <div class="notice notice-blue"><strong>Источники:</strong> названия кафедр и руководителей сверяются с <a href="https://www.psu.ru/ru/contacts/telefonnyi-spravochnik" target="_blank" rel="noopener">телефонным справочником ПГНИУ</a>. Персональные профили и список дисциплин добавляйте только после проверки на официальном сайте.</div>
+      <div class="filter-bar"><label class="field-label">Кафедра<select id="teacherDepartment"><option value="all">Все кафедры</option></select></label><label class="search-field"><span>⌕</span><input id="teacherSearch" type="search" placeholder="Поиск по ФИО или предмету..."></label></div>
+      <div class="card-grid" id="teachersGrid"></div>
+    </section>
+
+    <section class="tab-panel" id="tab-quotes" data-panel="quotes">
+      <div class="page-heading"><div><span class="eyebrow">НЕБОЛЬШАЯ ПОДДЕРЖКА</span><h1>Цитаты <span>и вайб преподавателей.</span></h1><p>Архив добрых мыслей, учебных напоминаний и фраз, которыми делятся студенты.</p></div><button class="button button-primary" data-prefill-quote>＋ Предложить цитату</button></div>
+      <article class="quote-feature panel"><span class="eyebrow">ЦИТАТА ДНЯ</span><div id="dailyQuote"><p>Загружаем...</p></div><div class="quote-byline" id="dailyQuoteByline"></div></article>
+      <div class="section-heading compact-heading"><div><span class="eyebrow">АРХИВ</span><h2>Все опубликованные цитаты</h2></div><span class="muted" id="quoteCount"></span></div>
+      <div class="filter-bar"><label class="field-label">Показать<select id="quoteFilter"><option value="all">Все цитаты</option><option value="teacher">От преподавателей</option><option value="student">От студентов</option><option value="template">Примеры оформления</option></select></label></div>
+      <div class="card-grid" id="quotesGrid"></div>
+    </section>
+
+    <section class="tab-panel" id="tab-spots" data-panel="spots">
+      <div class="page-heading"><div><span class="eyebrow">ПЕРЕРЫВ МЕЖДУ ПАРАМИ</span><h1>Где перекусить <span>и выдохнуть.</span></h1><p>Студенческая карта мест и блюд. Цены и актуальность лучше уточнять на месте.</p></div><button class="button button-primary" data-prefill-spot>＋ Добавить место</button></div>
+      <div class="filter-bar"><label class="toggle-filter"><input type="checkbox" id="budgetOnly"><span class="toggle-ui"></span> Только бюджетные варианты</label><span class="muted">Цены в рублях, если указаны.</span></div>
+      <div class="card-grid" id="spotsGrid"></div>
+      <article class="panel wishes-panel"><div class="section-heading"><div><span class="eyebrow">ГОЛОС СТУДЕНТОВ</span><h2>Пожелания и заметки</h2></div></div><div id="spotWishes" class="wishes-list"></div></article>
+    </section>
+
+    <section class="tab-panel" id="tab-glossary" data-panel="glossary">
+      <div class="page-heading"><div><span class="eyebrow">ПЕРЕВОДЧИК С УНИВЕРСИТЕТСКОГО</span><h1>Словарик <span>и ритм семестра.</span></h1><p>Собрали базовые понятия и примерные этапы семестра. Даты конкретных контрольных точек смотри в ЕТИС и у преподавателей.</p></div></div>
+      <section class="subsection"><div class="section-heading"><div><span class="eyebrow">СЛОВА, КОТОРЫЕ ВСТРЕТЯТСЯ</span><h2>Словарик первокурсника</h2></div></div><div class="filter-bar"><label class="search-field search-wide"><span>⌕</span><input id="glossarySearch" type="search" placeholder="Найти термин или объяснение..."></label><label class="field-label">Категория<select id="glossaryCategory"><option value="all">Все категории</option></select></label></div><div class="glossary-list" id="glossaryGrid"></div></section>
+      <section class="subsection milestones-section"><div class="section-heading"><div><span class="eyebrow">ПЛАНИРУЙ БЕЗ СЮРПРИЗОВ</span><h2>Ритм семестра</h2></div><span class="pill pill-soft">Отмеченное сохраняется на устройстве</span></div><div class="timeline" id="milestonesTimeline"></div></section>
+    </section>
+
+    <section class="tab-panel" id="tab-campus" data-panel="campus">
+      <div class="page-heading"><div><span class="eyebrow">НЕ ТОЛЬКО АУДИТОРИИ</span><h1>Кампус, быт <span>и ответы.</span></h1><p>Полезные официальные ссылки и короткие подсказки для повседневных задач.</p></div></div>
+      <div class="campus-layout"><article class="campus-visual"><div class="campus-illustration"><div class="campus-sun"></div><div class="campus-tower"></div><div class="campus-wing"></div><div class="campus-tree tree-a"></div><div class="campus-tree tree-b"></div></div><div><span class="eyebrow">КОРПУСА И ОРИЕНТИРЫ</span><h2>Сначала найди нужный корпус</h2><p>Сверяй номер корпуса и аудиторию с расписанием. Между занятиями закладывай время на дорогу, вход и гардероб.</p><a class="text-link" href="https://www.psu.ru/" target="_blank" rel="noopener">Официальный сайт ПГНИУ →</a></div></article><div class="resource-grid"><a class="resource-card" href="https://student.psu.ru/" target="_blank" rel="noopener"><span>↗</span><strong>Личный кабинет</strong><small>Проверь доступность и адрес входа в актуальных материалах университета.</small></a><a class="resource-card" href="https://www.psu.ru/" target="_blank" rel="noopener"><span>↗</span><strong>Сайт ПГНИУ</strong><small>Официальные новости, контакты и документы.</small></a><a class="resource-card" href="https://www.psu.ru/ru/contacts/telefonnyi-spravochnik" target="_blank" rel="noopener"><span>↗</span><strong>Телефонный справочник</strong><small>Контакты деканата и подразделений.</small></a><a class="resource-card" href="https://elis.psu.ru/" target="_blank" rel="noopener"><span>↗</span><strong>Электронная библиотека</strong><small>Каталог и материалы электронной библиотеки ПГНИУ.</small></a></div></div>
+      <section class="subsection"><div class="section-heading"><div><span class="eyebrow">ЧАСТЫЕ ВОПРОСЫ</span><h2>FAQ первокурсника</h2></div></div><div class="faq-list">
+        <details><summary>Где смотреть расписание и изменения?</summary><p>Используй официальные университетские каналы и доступный тебе личный кабинет. Проверяй расписание перед выходом: аудитории и время могут меняться.</p></details>
+        <details><summary>Что такое БРС и где узнать свои баллы?</summary><p>БРС — балльно-рейтинговая система. Порядок начисления и пороги зависят от дисциплины. Уточни критерии у преподавателя и проверяй доступные сведения в ЕТИС.</p></details>
+        <details><summary>Где получить справку?</summary><p>Сначала уточни, какая именно справка нужна и кто её выдаёт. Актуальный маршрут и контакты ищи в официальном справочнике ПГНИУ или в деканате.</p></details>
+        <details><summary>Что делать, если не получается войти в ЕТИС?</summary><p>Проверь логин, пароль и способ входа из официальной инструкции. Если проблема остаётся, обратись в университетскую техническую поддержку; не отправляй пароль в студенческие чаты.</p></details>
+        <details><summary>К кому обратиться с вопросом по учёбе?</summary><p>По содержанию дисциплины — к преподавателю; по организационным вопросам — в деканат или к куратору/тьютору, если он назначен.</p></details>
+      </div></section>
+    </section>
+
+    <section class="tab-panel" id="tab-contribute" data-panel="contribute">
+      <div class="page-heading"><div><span class="eyebrow">СТУДЕНТЫ ПОМОГАЮТ СТУДЕНТАМ</span><h1>Докинуть <span>материал.</span></h1><p>Поделись проверенным советом, полезным местом или шаблоном. После отправки запись появится у тебя с пометкой «На модерации».</p></div></div>
+      <div class="form-layout"><form class="panel form-panel" id="contributionForm"><div class="form-heading"><h2>Новая запись</h2><span class="required-note">* обязательные поля</span></div><label class="field-label">Тип материала *<select name="type" id="contributionType" required><option value="lifehack">Лайфхак</option><option value="teacherTip">Лайфхак по преподавателю</option><option value="quote">Цитата дня</option><option value="spot">Место / блюдо и цена</option><option value="glossary">Термин в словарик</option><option value="template">Шаблон / пожелание</option></select></label><label class="field-label">Заголовок *<input name="title" required maxlength="120" placeholder="Коротко: о чём материал"></label><div class="form-two"><label class="field-label">Категория<select name="category" id="contributionCategory"><option>Учёба и пары</option><option>Кампус и быт</option><option>Актив и социализация</option><option>От студентов</option></select></label><label class="field-label">Преподаватель / предмет<input name="related" maxlength="120" placeholder="При необходимости"></label></div><label class="field-label">Описание / текст *<textarea name="content" rows="6" required maxlength="3000" placeholder="Расскажи подробнее. Укажи источник, если это важно."></textarea></label><div class="form-two"><label class="field-label">Цена, ₽<input name="price" type="number" min="0" step="1" placeholder="Если применимо"></label><label class="field-label">Контакт для уточнения<input name="contact" maxlength="100" placeholder="Необязательно"></label></div><label class="consent-line"><input type="checkbox" name="consent" required><span>Подтверждаю, что не добавляю личные данные других людей и не выдаю неподтверждённые сведения за официальные.</span></label><div class="form-actions"><button class="button button-primary" type="submit">Отправить материал</button><button class="button button-outline" type="button" id="copyContribution">Скопировать JSON для Telegram</button></div><p class="form-status" id="contributionStatus" role="status"></p></form><aside class="panel side-note"><span class="side-note-icon">✳</span><h3>Как это работает?</h3><ol><li>Запись сохраняется локально в браузере.</li><li>Если подключён webhook, сайт отправит копию администратору.</li><li>До проверки материал будет помечен как «На модерации».</li></ol><p class="muted small">Локальная запись не попадёт к другим пользователям автоматически. Для общей базы настройте webhook в <code>js/app.js</code>.</p><div id="mySubmissions" class="local-history"></div></aside></div>
+    </section>
+
+    <section class="tab-panel" id="tab-support" data-panel="support">
+      <div class="page-heading"><div><span class="eyebrow">МЫ ПОПРАВИМ</span><h1>Поддержка <span>и баг-репорты.</span></h1><p>Расскажи о сломанной ссылке, некорректной информации, опечатке или проблеме с отображением.</p></div></div>
+      <div class="form-layout"><form class="panel form-panel" id="bugReportForm"><div class="form-heading"><h2>Сообщить о проблеме</h2><span class="required-note">* обязательные поля</span></div><label class="field-label">Тип обращения *<select name="kind" required><option>Техническая ошибка</option><option>Проблема с вёрсткой</option><option>Не работает ссылка или скачивание</option><option>Опечатка / неактуальные данные</option><option>Предложение по улучшению</option></select></label><label class="field-label">Раздел сайта *<select name="section" id="reportSection" required><option value="Не определён">Не определён</option><option value="Главная">Главная</option><option value="Лайфхаки">Лайфхаки</option><option value="Шаблоны">Шаблоны</option><option value="Преподаватели">Преподаватели</option><option value="Цитаты">Цитаты</option><option value="Где поесть">Где поесть</option><option value="Словарик">Словарик</option><option value="Кампус и FAQ">Кампус и FAQ</option><option value="Материалы студентов">Материалы студентов</option></select></label><label class="field-label">Что делали и что произошло? *<textarea name="description" rows="5" required maxlength="3000" placeholder="Например: открыл раздел «Шаблоны», нажал «Скачать», но файл не загрузился..."></textarea></label><label class="field-label">Контакт для обратной связи<input name="contact" maxlength="120" placeholder="Telegram или почта — по желанию"></label><label class="field-label">Технический контекст<textarea name="technicalContext" id="technicalContext" rows="4" aria-label="Технический контекст"></textarea></label><div class="form-actions"><button class="button button-primary" type="submit">Отправить баг-репорт</button><button class="button button-outline" type="button" id="copyBugReport">Скопировать баг-репорт для админа</button></div><p class="form-status" id="bugStatus" role="status"></p></form><aside class="panel side-note"><span class="side-note-icon">⌘</span><h3>Что приложить?</h3><p>Полезно указать шаги, на которых появилась ошибка, и название браузера. Не отправляй пароли, документы и другие личные данные.</p><div id="bugHistory" class="local-history"></div></aside></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-main"><div class="footer-brand"><span class="brand-mark">ИПФ</span><div><strong>Навигатор первокурсника</strong><p>Неофициальный студенческий проект ПГНИУ.</p></div></div><div class="footer-links"><button class="footer-link" data-tab="contribute">Предложить материал</button><button class="footer-link" data-tab="support">Поддержка и баги</button><a class="footer-link" href="https://www.psu.ru/" target="_blank" rel="noopener">Сайт ПГНИУ ↗</a></div><button class="button button-outline" data-open-report type="button">Связаться с администрацией</button></div>
+    <div class="footer-bottom"><span>© <span id="currentYear"></span> · Сделано студентами для студентов</span><span>Проверяй официальную информацию в источниках ПГНИУ.</span></div>
+  </footer>
+
+  <div class="modal-backdrop" id="shareModal" hidden>
+    <section class="modal panel" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+      <button class="modal-close" type="button" data-close-modal aria-label="Закрыть">×</button><span class="eyebrow">РАССКАЖИ ДРУЗЬЯМ</span><h2 id="shareTitle">Поделиться сайтом</h2><p>Отправь навигатор одногруппникам — пусть полезные материалы будут под рукой.</p>
+      <div class="share-url-row"><input id="shareUrl" type="text" readonly aria-label="Ссылка на сайт"><button class="button button-primary" id="copySiteUrl" type="button">Скопировать ссылку</button></div><p class="form-status" id="shareStatus" role="status"></p>
+      <div class="share-actions"><button class="share-action" id="nativeShare" type="button"><span>↗</span><strong>Поделиться...</strong><small>Системное меню</small></button><button class="share-action" id="copyChatPost" type="button"><span>▣</span><strong>Пост для чата</strong><small>Скопировать текст</small></button><a class="share-action" id="shareTelegram" href="#" target="_blank" rel="noopener"><span>➤</span><strong>Telegram</strong><small>Поделиться ссылкой</small></a><a class="share-action" id="shareVK" href="#" target="_blank" rel="noopener"><span>◈</span><strong>ВКонтакте</strong><small>Поделиться ссылкой</small></a></div>
+      <div class="qr-row"><div><strong>QR-код сайта</strong><small id="qrFallback">Открой камеру телефона и наведи на код.</small></div><div class="qr-box" id="qrBox"><span class="qr-placeholder">QR</span></div></div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="js/app.js" defer></script>
+</body>
+</html>

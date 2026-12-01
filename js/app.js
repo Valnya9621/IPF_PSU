@@ -1,0 +1,883 @@
+/*
+ * ИПФ — навигатор первокурсника.
+ * Настройки интеграций находятся в CONFIG. Все данные сайта загружаются из data/*.json.
+ * Проект работает как статический сайт: для fetch JSON запускайте локальный HTTP-сервер,
+ * например: python -m http.server 8000, а не открывайте index.html через file://.
+ */
+const CONFIG = {
+  CONTENT_WEBHOOK_URL: "",       // Google Apps Script / Formspree / свой endpoint для предложенных материалов
+  BUG_WEBHOOK_URL: "",           // отдельный endpoint для баг-репортов
+  ANALYTICS_WEBHOOK_URL: "",     // необязательно: события аналитики в таблицу/endpoint
+  YM_COUNTER_ID: null,             // ID счётчика Яндекс.Метрики; оставь null, если Метрика не включена
+  ADMIN_TG_USERNAME: "your_admin_username", // замените на username администратора без @
+  SITE_TITLE: "Навигатор первокурсника ИПФ ПГНИУ",
+  SHARE_TEXT: "Полезный навигатор для первокурсников ИПФ ПГНИУ: лайфхаки, шаблоны, словарик и полезные ссылки.",
+  QR_SCRIPT_URL: "https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"
+};
+
+const STORAGE = {
+  theme: "ipf_theme_v1",
+  likes: "ipf_likes_v1",
+  milestones: "ipf_milestones_v1",
+  submissions: "ipf_submissions_v1",
+  bugReports: "ipf_bug_reports_v1",
+  teacherTips: "ipf_teacher_tips_v1"
+};
+
+const DATA_FILES = {
+  lifehacks: "data/lifehacks.json",
+  templates: "data/templates.json",
+  teachers: "data/teachers.json",
+  quotes: "data/quotes.json",
+  spots: "data/spots.json",
+  glossary: "data/glossary.json",
+  milestones: "data/milestones.json"
+};
+
+const DATA = {};
+const state = {
+  activeTab: "home",
+  lifehackCategory: "all",
+  templateType: "all",
+  quoteFilter: "all",
+  lastContributionPayload: null,
+  lastBugPayload: null,
+  qrLoader: null
+};
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+
+function readStorage(key, fallback) {
+  try {
+    const value = localStorage.getItem(key);
+    return value ? JSON.parse(value) : fallback;
+  } catch (error) {
+    console.warn(`Не удалось прочитать localStorage (${key})`, error);
+    return fallback;
+  }
+}
+
+function writeStorage(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch (error) {
+    console.warn(`Не удалось сохранить localStorage (${key})`, error);
+    showToast("Браузер не разрешил сохранить данные на этом устройстве.");
+    return false;
+  }
+}
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[char]));
+}
+
+function safeURL(value) {
+  if (!value) return "";
+  try {
+    const url = new URL(value, window.location.href);
+    if (["http:", "https:"].includes(url.protocol)) return url.href;
+    return "";
+  } catch {
+    return "";
+  }
+}
+
+function showToast(message) {
+  const toast = $("#toast");
+  if (!toast) return;
+  toast.textContent = message;
+  toast.classList.add("is-visible");
+  window.clearTimeout(showToast.timeoutId);
+  showToast.timeoutId = window.setTimeout(() => toast.classList.remove("is-visible"), 2600);
+}
+
+function setFormStatus(element, message, isError = false) {
+  if (!element) return;
+  element.textContent = message;
+  element.classList.toggle("is-error", isError);
+}
+
+async function loadJSON(name, path) {
+  try {
+    const response = await fetch(path, { cache: "no-cache" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const json = await response.json();
+    if (!Array.isArray(json)) throw new Error("Ожидался JSON-массив");
+    DATA[name] = json;
+  } catch (error) {
+    console.error(`Не удалось загрузить ${path}:`, error);
+    DATA[name] = [];
+    showToast(`Не удалось загрузить ${path}. Проверьте JSON и запустите сайт через HTTP-сервер.`);
+  }
+}
+
+async function loadAllData() {
+  await Promise.all(Object.entries(DATA_FILES).map(([name, path]) => loadJSON(name, path)));
+}
+
+/* Аналитика: цели Яндекс.Метрики + необязательное логирование на webhook. */
+function trackEvent(goal, params = {}) {
+  const payload = {
+    event: goal,
+    params,
+    page: window.location.pathname,
+    tab: state.activeTab,
+    timestamp: new Date().toISOString(),
+    viewport: `${window.innerWidth}x${window.innerHeight}`
+  };
+  const counterId = CONFIG.YM_COUNTER_ID || window.YM_COUNTER_ID;
+  if (typeof window.ym === "function" && counterId) {
+    try { window.ym(counterId, "reachGoal", goal, params); } catch (error) { console.debug("Метрика недоступна", error); }
+  }
+  if (CONFIG.ANALYTICS_WEBHOOK_URL) {
+    fetch(CONFIG.ANALYTICS_WEBHOOK_URL, {
+      method: "POST",
+      mode: "cors",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      keepalive: true
+    }).catch((error) => console.debug("Webhook аналитики не принял событие", error));
+  }
+}
+
+async function postWebhook(url, payload) {
+  if (!url) return { sent: false, reason: "not_configured" };
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      mode: "cors",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return { sent: true };
+  } catch (error) {
+    console.warn("Не удалось отправить данные на webhook:", error);
+    return { sent: false, reason: "network_error" };
+  }
+}
+
+function getPendingItems(type) {
+  return readStorage(STORAGE.submissions, []).filter((item) => item.type === type);
+}
+
+function addPendingBadge(isPending) {
+  return isPending ? '<span class="moderation-label">На модерации</span>' : "";
+}
+
+/* ------------------------------ Навигация ------------------------------ */
+const TAB_LABELS = {
+  home: "Главная", lifehacks: "Лайфхаки", templates: "Шаблоны", teachers: "Преподаватели",
+  quotes: "Цитаты", spots: "Где поесть", glossary: "Словарик", campus: "Кампус и FAQ",
+  contribute: "Материалы студентов", support: "Поддержка"
+};
+
+function openTab(tabName, options = {}) {
+  const tab = TAB_LABELS[tabName] ? tabName : "home";
+  state.activeTab = tab;
+  $$("[data-panel]").forEach((panel) => panel.classList.toggle("is-active", panel.dataset.panel === tab));
+  $$("[data-tab]").forEach((button) => {
+    if (button.classList.contains("nav-link")) {
+      button.classList.toggle("is-active", button.dataset.tab === tab);
+      if (button.dataset.tab === tab) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
+    }
+  });
+  $("#mainNav")?.classList.remove("is-open");
+  $("#menuToggle")?.setAttribute("aria-expanded", "false");
+  if (!options.keepScroll) window.scrollTo({ top: 0, behavior: "smooth" });
+  if (tab === "support") populateTechnicalContext();
+  trackEvent("tab_view", { tab, label: TAB_LABELS[tab] });
+  if (options.updateHash !== false && history.replaceState) {
+    history.replaceState(null, "", `#${tab}`);
+  }
+}
+
+function bindNavigation() {
+  document.addEventListener("click", (event) => {
+    const tabButton = event.target.closest("[data-tab]");
+    if (tabButton) {
+      openTab(tabButton.dataset.tab);
+      return;
+    }
+    const homeLink = event.target.closest("[data-home-link]");
+    if (homeLink) {
+      event.preventDefault();
+      openTab("home");
+    }
+  });
+  $("#menuToggle")?.addEventListener("click", () => {
+    const nav = $("#mainNav");
+    const isOpen = nav.classList.toggle("is-open");
+    $("#menuToggle").setAttribute("aria-expanded", String(isOpen));
+  });
+  const initialHash = window.location.hash.replace("#", "");
+  if (TAB_LABELS[initialHash]) openTab(initialHash, { updateHash: false, keepScroll: true });
+}
+
+/* ------------------------------ Тема ------------------------------ */
+function initTheme() {
+  const savedTheme = readStorage(STORAGE.theme, "light");
+  if (savedTheme === "dark") document.documentElement.dataset.theme = "dark";
+  updateThemeButton();
+  $("#themeToggle")?.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    if (next === "dark") document.documentElement.dataset.theme = "dark";
+    else delete document.documentElement.dataset.theme;
+    writeStorage(STORAGE.theme, next);
+    updateThemeButton();
+  });
+}
+
+function updateThemeButton() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  const button = $("#themeToggle");
+  if (button) {
+    button.textContent = dark ? "☀" : "☾";
+    button.setAttribute("aria-label", dark ? "Включить светлую тему" : "Включить тёмную тему");
+  }
+}
+
+/* ------------------------------ Лайфхаки ------------------------------ */
+function allLifehacks() {
+  const userItems = getPendingItems("lifehack").map((item) => ({
+    id: item.id, title: item.title, category: item.category || "От студентов", content: item.content,
+    author: item.author || "Студент ИПФ", isPending: true, createdAt: item.createdAt
+  }));
+  return [...(DATA.lifehacks || []).map((item) => ({ ...item, isPending: false })), ...userItems];
+}
+
+function renderLifehacks() {
+  const grid = $("#lifehacksGrid");
+  if (!grid) return;
+  const query = $("#lifehackSearch").value.trim().toLowerCase();
+  const likes = readStorage(STORAGE.likes, {});
+  const items = allLifehacks().filter((item) => {
+    const matchCategory = state.lifehackCategory === "all" || item.category === state.lifehackCategory;
+    const haystack = `${item.title} ${item.content} ${item.category} ${item.author || ""}`.toLowerCase();
+    return matchCategory && haystack.includes(query);
+  });
+  grid.innerHTML = items.length ? items.map((item) => {
+    const liked = Boolean(likes[`lifehack:${item.id}`]);
+    const count = Number(item.helpful || 0) + (liked ? 1 : 0);
+    const image = safeURL(item.image);
+    return `<article class="content-card">
+      ${image ? `<img class="card-illustration" src="${escapeHTML(image)}" alt="" loading="lazy" onerror="this.remove()">` : `<div class="card-illustration" aria-hidden="true">✦</div>`}
+      <div class="card-topline"><span class="card-category">${escapeHTML(item.category || "От студентов")}</span>${addPendingBadge(item.isPending)}</div>
+      <h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.content)}</p>
+      <div class="card-meta">${escapeHTML(item.author || "Студенческая подборка")}${item.createdAt ? ` · ${escapeHTML(item.createdAt)}` : ""}</div>
+      <div class="card-actions"><button class="reaction-button ${liked ? "is-liked" : ""}" data-like="lifehack" data-id="${escapeHTML(item.id)}" aria-pressed="${liked}">♡ Полезно <b>${count}</b></button><span class="muted">${item.isPending ? "Ваша запись" : "Совет"}</span></div>
+    </article>`;
+  }).join("") : '<div class="empty-state"><strong>Пока ничего не найдено</strong>Попробуй изменить запрос или фильтр.</div>';
+}
+
+function bindLifehacks() {
+  $("#lifehackSearch")?.addEventListener("input", () => { renderLifehacks(); trackEvent("filter_lifehacks", { query: $("#lifehackSearch").value }); });
+  $("#lifehackFilters")?.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-filter]");
+    if (!chip) return;
+    state.lifehackCategory = chip.dataset.filter;
+    $$("[data-filter]", $("#lifehackFilters")).forEach((item) => item.classList.toggle("is-selected", item === chip));
+    renderLifehacks();
+    trackEvent("filter_lifehacks", { category: state.lifehackCategory });
+  });
+}
+
+/* ------------------------------ Шаблоны ------------------------------ */
+function populateTemplateSubjects() {
+  const select = $("#templateSubject");
+  if (!select) return;
+  const subjects = [...new Set((DATA.templates || []).map((item) => item.subject).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ru"));
+  select.innerHTML = '<option value="all">Все предметы</option>' + subjects.map((subject) => `<option value="${escapeHTML(subject)}">${escapeHTML(subject)}</option>`).join("");
+}
+
+function renderTemplates() {
+  const grid = $("#templatesGrid");
+  if (!grid) return;
+  const search = $("#templateSearch").value.trim().toLowerCase();
+  const subject = $("#templateSubject").value;
+  const items = (DATA.templates || []).filter((item) => {
+    const typeMatch = state.templateType === "all" || item.workType === state.templateType;
+    const subjectMatch = subject === "all" || item.subject === subject;
+    const textMatch = `${item.subject} ${item.title} ${item.workType}`.toLowerCase().includes(search);
+    return typeMatch && subjectMatch && textMatch;
+  });
+  const pendingTemplates = getPendingItems("template").map((item) => ({ id: item.id, title: item.title, content: item.content, related: item.related }));
+  const templateCards = items.map((item) => {
+    const file = safeURL(item.fileUrl);
+    const checklist = (item.checklist || []).map((line) => `<li>${escapeHTML(line)}</li>`).join("");
+    return `<article class="content-card template-card">
+      <div class="card-topline"><span class="card-category">${escapeHTML(item.workType)}</span><span class="muted">${escapeHTML(item.updatedAt || "")}</span></div>
+      <h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.subject)}</p>
+      <div class="format-hint">${escapeHTML(item.formattingHint || "Сверьте требования с методичкой преподавателя.")}</div>
+      <button class="mini-button" type="button" data-toggle-checklist="${escapeHTML(item.id)}" aria-expanded="false">Показать чек-лист</button>
+      <ul class="checklist" id="checklist-${escapeHTML(item.id)}">${checklist}</ul>
+      <div class="card-link-row">${file ? `<a class="mini-button primary-mini" href="${escapeHTML(file)}" download data-download-template="${escapeHTML(item.id)}">Скачать файл ↓</a>` : `<span class="mini-button">Файл не указан</span>`}<button class="mini-button" type="button" data-copy-checklist="${escapeHTML(item.id)}">Скопировать чек-лист</button></div>
+    </article>`;
+  }).join("");
+  const pendingCards = pendingTemplates.filter((item) => `${item.title} ${item.content} ${item.related}`.toLowerCase().includes(search)).map((item) => `<article class="content-card"><div class="card-topline"><span class="card-category">Предложение студента</span><span class="moderation-label">На модерации</span></div><h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.content)}</p><div class="card-meta">${escapeHTML(item.related || "Шаблон / пожелание")}</div></article>`).join("");
+  grid.innerHTML = templateCards + pendingCards || '<div class="empty-state"><strong>Подходящих шаблонов нет</strong>Попробуй другой тип работы или поисковый запрос.</div>';
+}
+
+function bindTemplates() {
+  $("#templateSearch")?.addEventListener("input", () => { renderTemplates(); trackEvent("filter_templates", { query: $("#templateSearch").value }); });
+  $("#templateSubject")?.addEventListener("change", () => { renderTemplates(); trackEvent("filter_templates", { subject: $("#templateSubject").value }); });
+  $("#templateTypeFilters")?.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-filter]");
+    if (!chip) return;
+    state.templateType = chip.dataset.filter;
+    $$("[data-filter]", $("#templateTypeFilters")).forEach((item) => item.classList.toggle("is-selected", item === chip));
+    renderTemplates();
+    trackEvent("filter_templates", { workType: state.templateType });
+  });
+  $("#templatesGrid")?.addEventListener("click", async (event) => {
+    const toggle = event.target.closest("[data-toggle-checklist]");
+    if (toggle) {
+      const target = $(`#checklist-${CSS.escape(toggle.dataset.toggleChecklist)}`);
+      const opened = target?.classList.toggle("is-open");
+      toggle.textContent = opened ? "Скрыть чек-лист" : "Показать чек-лист";
+      toggle.setAttribute("aria-expanded", String(Boolean(opened)));
+    }
+    const copy = event.target.closest("[data-copy-checklist]");
+    if (copy) {
+      const item = (DATA.templates || []).find((row) => row.id === copy.dataset.copyChecklist);
+      if (!item) return;
+      const text = `${item.title}\n${(item.checklist || []).map((line) => `☐ ${line}`).join("\n")}`;
+      await copyText(text, "Чек-лист скопирован");
+    }
+    const download = event.target.closest("[data-download-template]");
+    if (download) trackEvent("template_download", { id: download.dataset.downloadTemplate });
+  });
+}
+
+/* ------------------------------ Преподаватели ------------------------------ */
+function allTeachers() {
+  const tips = readStorage(STORAGE.teacherTips, []);
+  return (DATA.teachers || []).filter((teacher) => !teacher._template && teacher.fullName).map((teacher) => ({
+    ...teacher,
+    lifehacks: [...(teacher.lifehacks || []), ...tips.filter((tip) => tip.related === teacher.fullName).map((tip) => tip.content)]
+  }));
+}
+
+function populateTeacherDepartments() {
+  const select = $("#teacherDepartment");
+  if (!select) return;
+  const departments = [...new Set((DATA.teachers || []).map((item) => item.department).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ru"));
+  select.innerHTML = '<option value="all">Все кафедры</option>' + departments.map((department) => `<option value="${escapeHTML(department)}">${escapeHTML(department)}</option>`).join("");
+}
+
+function renderTeachers() {
+  const grid = $("#teachersGrid");
+  if (!grid) return;
+  const query = $("#teacherSearch").value.trim().toLowerCase();
+  const department = $("#teacherDepartment").value;
+  const items = allTeachers().filter((teacher) => {
+    const text = `${teacher.fullName} ${teacher.department} ${(teacher.subjects || []).join(" ")}`.toLowerCase();
+    return (department === "all" || teacher.department === department) && text.includes(query);
+  });
+  const pendingTips = getPendingItems("teacherTip").filter((item) => !items.some((teacher) => teacher.fullName === item.related)).map((item) => ({ id: item.id, title: item.title, related: item.related, content: item.content }));
+  const teacherCards = items.map((teacher) => {
+    const image = safeURL(teacher.photo);
+    const initials = teacher.fullName.split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("");
+    const subjects = (teacher.subjects || []).map(escapeHTML).join(", ") || "Дисциплины пока не добавлены.";
+    const tips = (teacher.lifehacks || []).length ? `<div class="teacher-tips"><strong>Лайфхаки для студентов</strong><ul>${teacher.lifehacks.map((tip) => `<li>${escapeHTML(tip)}</li>`).join("")}</ul></div>` : "";
+    const official = safeURL(teacher.psuUrl);
+    return `<article class="content-card">
+      <div class="teacher-photo">${image ? `<img src="${escapeHTML(image)}" alt="Фото: ${escapeHTML(teacher.fullName)}" loading="lazy" onerror="this.parentElement.textContent='${escapeHTML(initials)}'">` : escapeHTML(initials)}</div>
+      <div class="card-topline"><span class="card-category">${escapeHTML(teacher.department)}</span></div>
+      <h3>${escapeHTML(teacher.fullName)}</h3><p class="teacher-subjects"><strong>Дисциплины:</strong> ${subjects}</p>
+      <p>${escapeHTML(teacher.description || "")}</p>${tips}
+      <div class="card-link-row">${official ? `<a class="mini-button primary-mini" href="${escapeHTML(official)}" target="_blank" rel="noopener">Профиль ПГНИУ ↗</a>` : `<span class="mini-button">Официальный профиль не добавлен</span>`}<button class="mini-button" data-teacher-tip="${escapeHTML(teacher.fullName)}">Добавить лайфхак</button></div>
+    </article>`;
+  }).join("");
+  const tipCards = pendingTips.map((tip) => `<article class="content-card"><div class="card-topline"><span class="card-category">Лайфхак по преподавателю</span><span class="moderation-label">На модерации</span></div><h3>${escapeHTML(tip.title)}</h3><p><strong>К кому относится:</strong> ${escapeHTML(tip.related || "Не указано")}</p><p>${escapeHTML(tip.content)}</p></article>`).join("");
+  grid.innerHTML = teacherCards + tipCards || '<div class="empty-state"><strong>Проверенные карточки пока не добавлены</strong>Шаблоны кафедр не отображаются как реальные преподаватели. Добавьте подтверждённые ФИО, дисциплины и ссылки в data/teachers.json или запустите parse_teachers.py.</div>';
+}
+
+function bindTeachers() {
+  $("#teacherSearch")?.addEventListener("input", () => { renderTeachers(); trackEvent("filter_teachers", { query: $("#teacherSearch").value }); });
+  $("#teacherDepartment")?.addEventListener("change", () => { renderTeachers(); trackEvent("filter_teachers", { department: $("#teacherDepartment").value }); });
+  $("#teachersGrid")?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-teacher-tip]");
+    if (!button) return;
+    const related = $("#contributionForm [name='related']");
+    if (related) related.value = button.dataset.teacherTip;
+    $("#contributionType").value = "teacherTip";
+    openTab("contribute");
+    $("#contributionForm [name='title']")?.focus();
+  });
+  $("[data-prefill-teacher]")?.addEventListener("click", () => {
+    $("#contributionType").value = "teacherTip";
+    openTab("contribute");
+    $("#contributionForm [name='related']")?.focus();
+  });
+}
+
+/* ------------------------------ Цитаты ------------------------------ */
+function allQuotes() {
+  const additions = getPendingItems("quote").map((item) => ({
+    id: item.id, quote: item.content, attribution: item.author || "Студент ИПФ", date: item.createdAt.slice(0, 10), sourceType: "student", isPending: true
+  }));
+  return [...(DATA.quotes || []).map((item) => ({ ...item, isPending: false })), ...additions]
+    .filter((item) => item.date && item.date <= localDateString())
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+function localDateString() {
+  const now = new Date();
+  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 10);
+}
+
+function renderQuotes() {
+  const quotes = allQuotes();
+  const latest = quotes[0];
+  const dayWrap = $("#dailyQuote");
+  const dayByline = $("#dailyQuoteByline");
+  if (latest) {
+    dayWrap.innerHTML = `<blockquote>“${escapeHTML(latest.quote)}”</blockquote>`;
+    dayByline.textContent = `${latest.attribution || "Без подписи"} · ${latest.date}`;
+  } else {
+    dayWrap.innerHTML = "<p>Пока нет опубликованных цитат.</p>";
+    dayByline.textContent = "Добавь первую запись в архив.";
+  }
+  if ($("#homeQuote")) {
+    $("#homeQuote").innerHTML = latest ? `<p>“${escapeHTML(latest.quote)}”</p>` : "<p>Пока нет цитаты дня.</p>";
+    $("#homeQuoteByline").textContent = latest ? latest.attribution : "";
+  }
+  const type = $("#quoteFilter")?.value || state.quoteFilter;
+  const filtered = quotes.filter((item) => {
+    if (type === "all") return true;
+    if (type === "template") return item.isTemplate || item.sourceType === "template";
+    return item.sourceType === type;
+  });
+  $("#quoteCount").textContent = `${filtered.length} ${pluralize(filtered.length, ["запись", "записи", "записей"])}`;
+  const grid = $("#quotesGrid");
+  grid.innerHTML = filtered.length ? filtered.map((item) => {
+    const likes = readStorage(STORAGE.likes, {});
+    const heart = Boolean(likes[`quote-heart:${item.id}`]);
+    const fire = Boolean(likes[`quote-fire:${item.id}`]);
+    return `<article class="content-card quote-card"><div class="card-topline"><span class="card-category">${escapeHTML(item.sourceType === "teacher" ? "От преподавателя" : item.sourceType === "student" ? "От студента" : "Пример заполнения")}</span>${addPendingBadge(item.isPending)}</div><blockquote>“${escapeHTML(item.quote)}”</blockquote><div class="card-meta">${escapeHTML(item.attribution || "Без подписи")} · ${escapeHTML(item.date)}</div><div class="card-actions"><button class="reaction-button ${heart ? "is-liked" : ""}" data-like="quote-heart" data-id="${escapeHTML(item.id)}" aria-pressed="${heart}">❤️</button><button class="reaction-button ${fire ? "is-liked" : ""}" data-like="quote-fire" data-id="${escapeHTML(item.id)}" aria-pressed="${fire}">🔥</button></div></article>`;
+  }).join("") : '<div class="empty-state"><strong>В этой категории пока пусто</strong>Предложи первую запись.</div>';
+}
+
+function pluralize(number, forms) {
+  const mod10 = number % 10, mod100 = number % 100;
+  if (mod10 === 1 && mod100 !== 11) return forms[0];
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return forms[1];
+  return forms[2];
+}
+
+function bindQuotes() {
+  $("#quoteFilter")?.addEventListener("change", () => { state.quoteFilter = $("#quoteFilter").value; renderQuotes(); trackEvent("filter_quotes", { filter: state.quoteFilter }); });
+  $("[data-prefill-quote]")?.addEventListener("click", () => { $("#contributionType").value = "quote"; openTab("contribute"); });
+}
+
+/* ------------------------------ Места и блюда ------------------------------ */
+function allSpots() {
+  const additions = getPendingItems("spot").map((item) => ({
+    id: item.id, name: item.title, kind: item.related || "Место / блюдо", description: item.content,
+    price: item.price === "" ? null : Number(item.price), budget: item.price !== "" && Number(item.price) <= 350,
+    wishes: [], isPending: true
+  }));
+  return [...(DATA.spots || []).map((item) => ({ ...item, isPending: false })), ...additions];
+}
+
+function renderSpots() {
+  const onlyBudget = $("#budgetOnly")?.checked || false;
+  const items = allSpots().filter((item) => !onlyBudget || item.budget === true);
+  const grid = $("#spotsGrid");
+  grid.innerHTML = items.length ? items.map((item) => {
+    const price = item.price === null || item.price === undefined ? "Цена уточняется" : `${Number(item.price).toLocaleString("ru-RU")} ₽`;
+    const status = item.isPending ? '<span class="moderation-label">На модерации</span>' : item.isTemplate ? '<span class="moderation-label">Пример · проверить</span>' : "";
+    const priceLabel = item.isTemplate && item.price !== null && item.price !== undefined ? `Примерно: ${price}` : price;
+    return `<article class="content-card"><div class="card-illustration" aria-hidden="true">${item.kind === "Кофейня" ? "☕" : item.kind === "Столовая" ? "♨" : "🥪"}</div><div class="card-topline"><span class="card-category">${escapeHTML(item.kind || "Место")}</span>${status}</div><h3>${escapeHTML(item.name)}</h3><p>${escapeHTML(item.description)}</p><div class="card-meta"><strong>${priceLabel}</strong>${item.budget === true ? " · Бюджетно" : ""}</div></article>`;
+  }).join("") : '<div class="empty-state"><strong>Бюджетные варианты ещё не добавлены</strong>Сними фильтр или предложи проверенное место.</div>';
+  const wishes = allSpots().flatMap((item) => (item.wishes || []).map((wish) => ({ name: item.name, wish })));
+  $("#spotWishes").innerHTML = wishes.length ? wishes.map((entry) => `<div class="wish-item"><strong>${escapeHTML(entry.name)}</strong>${escapeHTML(entry.wish)}</div>`).join("") : '<div class="empty-state">Пожеланий пока нет.</div>';
+}
+
+function bindSpots() {
+  $("#budgetOnly")?.addEventListener("change", () => { renderSpots(); trackEvent("filter_spots", { budgetOnly: $("#budgetOnly").checked }); });
+  $("[data-prefill-spot]")?.addEventListener("click", () => { $("#contributionType").value = "spot"; openTab("contribute"); });
+}
+
+/* ------------------------------ Словарик и этапы ------------------------------ */
+function populateGlossaryCategories() {
+  const select = $("#glossaryCategory");
+  const categories = [...new Set((DATA.glossary || []).map((item) => item.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ru"));
+  select.innerHTML = '<option value="all">Все категории</option>' + categories.map((item) => `<option value="${escapeHTML(item)}">${escapeHTML(item)}</option>`).join("");
+}
+
+function renderGlossary() {
+  const query = $("#glossarySearch").value.trim().toLowerCase();
+  const category = $("#glossaryCategory").value;
+  const pendingGlossary = getPendingItems("glossary").map((item) => ({ id: item.id, term: item.title, category: item.category || "От студентов", definition: item.content, isPending: true }));
+  const items = [...(DATA.glossary || []), ...pendingGlossary].filter((item) => {
+    return (category === "all" || item.category === category) && `${item.term} ${item.definition} ${item.category}`.toLowerCase().includes(query);
+  });
+  $("#glossaryGrid").innerHTML = items.length ? items.map((item) => `<details class="glossary-item"><summary>${escapeHTML(item.term)}<span class="glossary-category">${escapeHTML(item.category || "Термин")}${item.isPending ? " · на модерации" : ""}</span></summary><p>${escapeHTML(item.definition)}</p></details>`).join("") : '<div class="empty-state"><strong>Термин не найден</strong>Попробуй другое слово.</div>';
+}
+
+function renderMilestones() {
+  const progress = readStorage(STORAGE.milestones, {});
+  $("#milestonesTimeline").innerHTML = (DATA.milestones || []).map((item, index) => `<article class="timeline-item"><div class="timeline-marker">${String(index + 1).padStart(2, "0")}</div><div class="timeline-content"><h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.period || "")}${item.description ? ` · ${escapeHTML(item.description)}` : ""}</p><div class="milestone-checks">${(item.checklist || []).map((task, taskIndex) => {
+    const key = `${item.id}:${taskIndex}`;
+    const checked = Boolean(progress[key]);
+    return `<label><input type="checkbox" data-milestone="${escapeHTML(key)}" ${checked ? "checked" : ""}><span>${escapeHTML(task)}</span></label>`;
+  }).join("")}</div></div></article>`).join("");
+}
+
+function bindGlossary() {
+  $("#glossarySearch")?.addEventListener("input", () => { renderGlossary(); trackEvent("filter_glossary", { query: $("#glossarySearch").value }); });
+  $("#glossaryCategory")?.addEventListener("change", () => { renderGlossary(); trackEvent("filter_glossary", { category: $("#glossaryCategory").value }); });
+  $("#milestonesTimeline")?.addEventListener("change", (event) => {
+    const checkbox = event.target.closest("[data-milestone]");
+    if (!checkbox) return;
+    const progress = readStorage(STORAGE.milestones, {});
+    progress[checkbox.dataset.milestone] = checkbox.checked;
+    writeStorage(STORAGE.milestones, progress);
+  });
+}
+
+/* ------------------------------ Материалы студентов ------------------------------ */
+function buildContributionPayload(form) {
+  const formData = new FormData(form);
+  const now = new Date();
+  return {
+    id: `student-${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`,
+    type: String(formData.get("type")),
+    title: String(formData.get("title") || "").trim(),
+    category: String(formData.get("category") || "От студентов"),
+    related: String(formData.get("related") || "").trim(),
+    content: String(formData.get("content") || "").trim(),
+    price: String(formData.get("price") || "").trim(),
+    contact: String(formData.get("contact") || "").trim(),
+    author: "Предложение студента",
+    status: "pending",
+    createdAt: now.toISOString()
+  };
+}
+
+function contributionForLocalRender(payload) {
+  const submissions = readStorage(STORAGE.submissions, []);
+  submissions.unshift(payload);
+  writeStorage(STORAGE.submissions, submissions.slice(0, 100));
+  if (payload.type === "teacherTip") {
+    const tips = readStorage(STORAGE.teacherTips, []);
+    tips.unshift({ ...payload, related: payload.related });
+    writeStorage(STORAGE.teacherTips, tips.slice(0, 100));
+  }
+  if (payload.type === "lifehack") renderLifehacks();
+  if (payload.type === "quote") renderQuotes();
+  if (payload.type === "spot") renderSpots();
+  if (payload.type === "teacherTip") renderTeachers();
+  if (payload.type === "glossary") renderGlossary();
+  if (payload.type === "template") renderTemplates();
+  renderSubmissionHistory();
+}
+
+function renderSubmissionHistory() {
+  const root = $("#mySubmissions");
+  const items = readStorage(STORAGE.submissions, []);
+  if (!root) return;
+  root.innerHTML = `<h4>Мои отправки · ${items.length}</h4>` + (items.length ? items.slice(0, 4).map((item) => `<div class="history-item"><strong>${escapeHTML(item.title)}</strong><span>На модерации · ${new Date(item.createdAt).toLocaleDateString("ru-RU")}</span></div>`).join("") : '<p class="muted small">Пока ничего не отправлено.</p>');
+}
+
+function bindContributionForm() {
+  const form = $("#contributionForm");
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    const payload = buildContributionPayload(form);
+    state.lastContributionPayload = payload;
+    contributionForLocalRender(payload);
+    trackEvent("content_submission", { type: payload.type });
+    const result = await postWebhook(CONFIG.CONTENT_WEBHOOK_URL, payload);
+    const status = $("#contributionStatus");
+    if (result.sent) setFormStatus(status, "Материал сохранён у тебя и отправлен на модерацию.");
+    else if (result.reason === "not_configured") setFormStatus(status, "Сохранено локально. Общая отправка не настроена — скопируй JSON и отправь администратору.");
+    else setFormStatus(status, "Сохранено локально, но webhook не ответил. Скопируй JSON и отправь администратору.", true);
+    form.reset();
+  });
+  $("#copyContribution")?.addEventListener("click", async () => {
+    const payload = state.lastContributionPayload || (form.checkValidity() ? buildContributionPayload(form) : null);
+    if (!payload) {
+      setFormStatus($("#contributionStatus"), "Заполни обязательные поля, затем скопируй JSON.", true);
+      return;
+    }
+    await copyText(JSON.stringify(payload, null, 2), "JSON материала скопирован");
+    trackEvent("content_json_copy", { type: payload.type });
+  });
+  renderSubmissionHistory();
+}
+
+/* ------------------------------ Баг-репорты ------------------------------ */
+function getTechnicalContext(tabName = state.activeTab) {
+  return [
+    `Экран: ${window.innerWidth}×${window.innerHeight}`,
+    `Окно браузера: ${window.outerWidth}×${window.outerHeight}`,
+    `Текущий раздел: ${TAB_LABELS[tabName] || tabName}` ,
+    `Дата и время: ${new Date().toLocaleString("ru-RU")}`,
+    `Браузер: ${navigator.userAgent}`,
+    `Адрес страницы: ${window.location.href}`
+  ].join("\n");
+}
+
+function populateTechnicalContext() {
+  const context = $("#technicalContext");
+  if (context && !context.value.trim()) context.value = getTechnicalContext();
+}
+
+function openReport() {
+  const current = TAB_LABELS[state.activeTab] || "Не определён";
+  openTab("support");
+  const select = $("#reportSection");
+  if (select) {
+    const option = Array.from(select.options).find((item) => item.textContent === current || item.value === current);
+    select.value = option ? option.value : "Не определён";
+  }
+  $("#technicalContext").value = getTechnicalContext(Object.keys(TAB_LABELS).find((key) => TAB_LABELS[key] === current) || current);
+  $("#bugReportForm [name='description']")?.focus({ preventScroll: true });
+}
+
+function buildBugPayload(form) {
+  const data = new FormData(form);
+  const now = new Date();
+  return {
+    id: `bug-${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`,
+    kind: String(data.get("kind")),
+    section: String(data.get("section")),
+    description: String(data.get("description") || "").trim(),
+    contact: String(data.get("contact") || "").trim(),
+    technicalContext: String(data.get("technicalContext") || "").trim(),
+    admin: `@${CONFIG.ADMIN_TG_USERNAME}`,
+    createdAt: now.toISOString(),
+    status: "new"
+  };
+}
+
+function renderBugHistory() {
+  const root = $("#bugHistory");
+  const items = readStorage(STORAGE.bugReports, []);
+  if (!root) return;
+  root.innerHTML = `<h4>Локальная история · ${items.length}</h4>` + (items.length ? items.slice(0, 5).map((item) => `<div class="history-item"><strong>${escapeHTML(item.kind)} · ${escapeHTML(item.section)}</strong><span>${new Date(item.createdAt).toLocaleString("ru-RU")}</span></div>`).join("") : '<p class="muted small">Отправленных обращений пока нет.</p>');
+}
+
+function bindBugForm() {
+  $$("[data-open-report]").forEach((button) => button.addEventListener("click", openReport));
+  const form = $("#bugReportForm");
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    const payload = buildBugPayload(form);
+    state.lastBugPayload = payload;
+    const reports = readStorage(STORAGE.bugReports, []);
+    reports.unshift(payload);
+    writeStorage(STORAGE.bugReports, reports.slice(0, 100));
+    renderBugHistory();
+    trackEvent("bug_report_submission", { kind: payload.kind, section: payload.section });
+    const result = await postWebhook(CONFIG.BUG_WEBHOOK_URL, payload);
+    if (result.sent) setFormStatus($("#bugStatus"), "Баг-репорт сохранён и отправлен администрации.");
+    else if (result.reason === "not_configured") setFormStatus($("#bugStatus"), "Обращение сохранено локально. Webhook не настроен — скопируй текст и отправь администратору.");
+    else setFormStatus($("#bugStatus"), "Обращение сохранено локально, но сервер не ответил. Скопируй текст и отправь администратору.", true);
+    form.reset();
+    $("#technicalContext").value = getTechnicalContext();
+  });
+  $("#copyBugReport")?.addEventListener("click", async () => {
+    const payload = state.lastBugPayload || (form.checkValidity() ? buildBugPayload(form) : null);
+    if (!payload) {
+      setFormStatus($("#bugStatus"), "Заполни обязательные поля, затем скопируй баг-репорт.", true);
+      return;
+    }
+    const report = [
+      `Баг-репорт для ${CONFIG.SITE_TITLE}`,
+      `Тип: ${payload.kind}`,
+      `Раздел: ${payload.section}`,
+      `Описание: ${payload.description}`,
+      `Контакт: ${payload.contact || "не указан"}`,
+      `Технический контекст:\n${payload.technicalContext}`,
+      `Администратор: @${CONFIG.ADMIN_TG_USERNAME}`
+    ].join("\n\n");
+    await copyText(report, "Баг-репорт скопирован");
+    trackEvent("bug_report_copy", { section: payload.section });
+  });
+  renderBugHistory();
+}
+
+/* ------------------------------ Поделиться и QR ------------------------------ */
+function getShareURL() {
+  return window.location.href.split("#")[0];
+}
+
+function getChatPost() {
+  return `Ребят, собрал(и) полезный навигатор для первокурсников ИПФ ПГНИУ 👇\n\n${CONFIG.SHARE_TEXT}\n${getShareURL()}`;
+}
+
+function openShareModal() {
+  const modal = $("#shareModal");
+  modal.hidden = false;
+  $("#shareUrl").value = getShareURL();
+  const encodedURL = encodeURIComponent(getShareURL());
+  const encodedTitle = encodeURIComponent(CONFIG.SITE_TITLE);
+  $("#shareTelegram").href = `https://t.me/share/url?url=${encodedURL}&text=${encodeURIComponent(CONFIG.SHARE_TEXT)}`;
+  $("#shareVK").href = `https://vk.com/share.php?url=${encodedURL}&title=${encodedTitle}&comment=${encodeURIComponent(CONFIG.SHARE_TEXT)}`;
+  document.body.style.overflow = "hidden";
+  renderQRCode();
+  trackEvent("share_open");
+  $("[data-close-modal]")?.focus();
+}
+
+function closeShareModal() {
+  $("#shareModal").hidden = true;
+  document.body.style.overflow = "";
+}
+
+async function copyText(text, successMessage = "Скопировано") {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      const success = document.execCommand("copy");
+      textarea.remove();
+      if (!success) throw new Error("execCommand copy failed");
+    }
+    showToast(successMessage);
+    return true;
+  } catch (error) {
+    console.warn("Не удалось скопировать текст:", error);
+    showToast("Не удалось скопировать автоматически. Выдели ссылку и скопируй вручную.");
+    return false;
+  }
+}
+
+function loadQRCodeLibrary() {
+  if (window.QRCode) return Promise.resolve(true);
+  if (state.qrLoader) return state.qrLoader;
+  if (!navigator.onLine) return Promise.resolve(false);
+  state.qrLoader = new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = CONFIG.QR_SCRIPT_URL;
+    script.async = true;
+    script.onload = () => resolve(Boolean(window.QRCode));
+    script.onerror = () => resolve(false);
+    document.head.appendChild(script);
+  });
+  return state.qrLoader;
+}
+
+async function renderQRCode() {
+  const box = $("#qrBox");
+  const fallback = $("#qrFallback");
+  if (!box) return;
+  box.innerHTML = '<span class="qr-placeholder">QR</span>';
+  const loaded = await loadQRCodeLibrary();
+  if (!loaded || !window.QRCode) {
+    fallback.textContent = "Для QR требуется интернет. Скопируй ссылку выше — она доступна и без генератора.";
+    return;
+  }
+  try {
+    const canvas = document.createElement("canvas");
+    await window.QRCode.toCanvas(canvas, getShareURL(), { width: 100, margin: 1, errorCorrectionLevel: "M" });
+    box.innerHTML = "";
+    box.appendChild(canvas);
+    fallback.textContent = "Открой камеру телефона и наведи на код.";
+  } catch (error) {
+    console.warn("QR-код не создан", error);
+    fallback.textContent = "Не удалось создать QR-код. Используй копирование ссылки.";
+  }
+}
+
+function bindShare() {
+  $$('[data-open-share]').forEach((button) => button.addEventListener("click", openShareModal));
+  $$("[data-close-modal]").forEach((button) => button.addEventListener("click", closeShareModal));
+  $("#shareModal")?.addEventListener("click", (event) => { if (event.target === $("#shareModal")) closeShareModal(); });
+  document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !$("#shareModal").hidden) closeShareModal(); });
+  $("#copySiteUrl")?.addEventListener("click", async () => {
+    const copied = await copyText(getShareURL(), "Ссылка скопирована");
+    setFormStatus($("#shareStatus"), copied ? "Ссылка скопирована" : "Скопируй ссылку вручную из поля.", !copied);
+    trackEvent("share_copy_url");
+  });
+  $("#copyChatPost")?.addEventListener("click", async () => {
+    const copied = await copyText(getChatPost(), "Пост для чата скопирован");
+    setFormStatus($("#shareStatus"), copied ? "Текст для чата скопирован" : "Не удалось скопировать текст.", !copied);
+    trackEvent("share_copy_chat_post");
+  });
+  $("#nativeShare")?.addEventListener("click", async () => {
+    const shareData = { title: CONFIG.SITE_TITLE, text: CONFIG.SHARE_TEXT, url: getShareURL() };
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData);
+        trackEvent("share_native");
+      } catch (error) {
+        if (error.name !== "AbortError") showToast("Системное меню поделиться недоступно в этом браузере.");
+      }
+    } else {
+      await copyText(getChatPost(), "Текст для чата скопирован");
+    }
+  });
+  $("#shareTelegram")?.addEventListener("click", () => trackEvent("share_telegram"));
+  $("#shareVK")?.addEventListener("click", () => trackEvent("share_vk"));
+}
+
+/* ------------------------------ Реакции и общие обработчики ------------------------------ */
+function bindReactions() {
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-like]");
+    if (!button) return;
+    const key = `${button.dataset.like}:${button.dataset.id}`;
+    const likes = readStorage(STORAGE.likes, {});
+    likes[key] = !likes[key];
+    writeStorage(STORAGE.likes, likes);
+    if (button.dataset.like === "lifehack") renderLifehacks();
+    else if (button.dataset.like.startsWith("quote-")) renderQuotes();
+    trackEvent("reaction", { target: button.dataset.like, id: button.dataset.id, active: likes[key] });
+  });
+}
+
+function bindHeaderFooterActions() {
+  $("#currentYear").textContent = String(new Date().getFullYear());
+}
+
+/* ------------------------------ Инициализация ------------------------------ */
+async function initApp() {
+  initTheme();
+  bindNavigation();
+  bindShare();
+  bindReactions();
+  bindHeaderFooterActions();
+  bindBugForm();
+  bindContributionForm();
+  await loadAllData();
+  populateTemplateSubjects();
+  populateTeacherDepartments();
+  populateGlossaryCategories();
+  bindLifehacks();
+  bindTemplates();
+  bindTeachers();
+  bindQuotes();
+  bindSpots();
+  bindGlossary();
+  renderLifehacks();
+  renderTemplates();
+  renderTeachers();
+  renderQuotes();
+  renderSpots();
+  renderGlossary();
+  renderMilestones();
+  renderSubmissionHistory();
+  renderBugHistory();
+  trackEvent("site_loaded", { dataFiles: Object.keys(DATA).length });
+}
+
+document.addEventListener("DOMContentLoaded", initApp);
