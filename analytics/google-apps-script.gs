@@ -9,7 +9,7 @@
  */
 
 // ==================== НАСТРОЙКИ (заполни перед развёртыванием) ====================
-const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxDDx_N-Dn8ZCZlKyDYXrV3daW5lfJcoVlBQO186rvFYLQFER4PgguJtCcbznTsOX_Z/exec";
+const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbx-H53xxJTApEt-T0R9IGIfBK4KSjfIcLFfUERvNDMBFAVCjkEjE7MadZ2s7gmQeByb/exec";
 
 const TELEGRAM_BOT_TOKEN = "";      // Токен бота от @BotFather, например: "1234567890:AAF..."
 const TELEGRAM_ADMIN_CHAT_ID = "";  // ID личного чата или группы админов (узнать командой /id у бота)

@@ -5,7 +5,7 @@
  * например: python -m http.server 8000, а не открывайте index.html через file://.
  */
 const CONFIG = {
-  APPS_SCRIPT_URL: "https://script.google.com/macros/s/AKfycbxDDx_N-Dn8ZCZlKyDYXrV3daW5lfJcoVlBQO186rvFYLQFER4PgguJtCcbznTsOX_Z/exec", // URL веб-приложения Google Apps Script (см. ANALYTICS_GUIDE.md) — собирает лайки, события, материалы и баг-репорты в Google Таблицу
+  APPS_SCRIPT_URL: "https://script.google.com/macros/s/AKfycbx-H53xxJTApEt-T0R9IGIfBK4KSjfIcLFfUERvNDMBFAVCjkEjE7MadZ2s7gmQeByb/exec", // URL веб-приложения Google Apps Script (см. ANALYTICS_GUIDE.md) — собирает лайки, события, материалы и баг-репорты в Google Таблицу
   CONTENT_WEBHOOK_URL: "",       // Google Apps Script / Formspree / свой endpoint для предложенных материалов
   BUG_WEBHOOK_URL: "",           // отдельный endpoint для баг-репортов
   ANALYTICS_WEBHOOK_URL: "",     // необязательно: события аналитики в таблицу/endpoint
