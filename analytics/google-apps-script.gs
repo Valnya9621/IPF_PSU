@@ -2,8 +2,13 @@
  * Google Apps Script для сбора статистики лайков, событий, предложенных материалов и баг-репортов
  * сайта «Навигатор первокурсника ИПФ ПГНИУ».
  *
- * Инструкция по подключению — в файле ANALYTICS_GUIDE.md.
+ * Инструкция по подключению и модерации — в файле ANALYTICS_GUIDE.md.
  */
+
+// Необязательно: уведомления о баг-репортах сразу на почту или в Telegram-бот
+const BUG_NOTIFY_EMAIL = "";      // например, "your@gmail.com"
+const TELEGRAM_BOT_TOKEN = "";    // токен от @BotFather (если хотите получать баги в Telegram)
+const TELEGRAM_CHAT_ID = "";      // ваш Telegram ID (можно узнать у @userinfobot)
 
 const SHEETS = {
   LIKES: "Likes",
@@ -12,6 +17,8 @@ const SHEETS = {
   BUGS: "BugReports",
   SUMMARY: "Summary"
 };
+
+const APPROVED_STATUSES = ["approved", "published", "одобрено", "да", "ok"];
 
 function getOrCreateSheet(ss, name, headers) {
   let sheet = ss.getSheetByName(name);
@@ -43,6 +50,64 @@ function setupSpreadsheet() {
   }
 }
 
+function readLikesMap(ss) {
+  const sheet = ss.getSheetByName(SHEETS.LIKES);
+  const values = sheet.getDataRange().getValues();
+  const likes = {};
+  for (let i = 1; i < values.length; i++) {
+    const key = String(values[i][0] || "").trim();
+    if (key) likes[key] = Math.max(0, Number(values[i][1] || 0));
+  }
+  return likes;
+}
+
+function readApprovedSubmissions(ss) {
+  const sheet = ss.getSheetByName(SHEETS.SUBMISSIONS);
+  const values = sheet.getDataRange().getValues();
+  const approved = [];
+  for (let i = 1; i < values.length; i++) {
+    const row = values[i];
+    const status = String(row[9] || "").trim().toLowerCase();
+    if (APPROVED_STATUSES.indexOf(status) === -1) continue;
+    approved.push({
+      id: String(row[0] || ""),
+      type: String(row[1] || "lifehack"),
+      title: String(row[2] || ""),
+      category: String(row[3] || "От студентов"),
+      related: String(row[4] || ""),
+      content: String(row[5] || ""),
+      price: row[6] === "" ? "" : String(row[6]),
+      createdAt: String(row[8] || "")
+    });
+  }
+  return approved;
+}
+
+function notifyBug(data) {
+  const text = [
+    "🐞 Новый баг-репорт (ИПФ ПГНИУ)",
+    "Тип: " + (data.kind || ""),
+    "Раздел: " + (data.section || ""),
+    "Описание: " + (data.description || ""),
+    "Контакт: " + (data.contact || "не указан")
+  ].join("\n");
+
+  if (BUG_NOTIFY_EMAIL) {
+    try {
+      MailApp.sendEmail(BUG_NOTIFY_EMAIL, "[ИПФ ПГНИУ] Баг-репорт: " + (data.section || ""), text);
+    } catch (err) {}
+  }
+  if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
+    try {
+      UrlFetchApp.fetch("https://api.telegram.org/bot" + TELEGRAM_BOT_TOKEN + "/sendMessage", {
+        method: "post",
+        contentType: "application/json",
+        payload: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text: text })
+      });
+    } catch (err) {}
+  }
+}
+
 function jsonResponse(payload) {
   return ContentService
     .createTextOutput(JSON.stringify(payload))
@@ -51,18 +116,19 @@ function jsonResponse(payload) {
 
 function doGet(e) {
   setupSpreadsheet();
-  const action = (e && e.parameter && e.parameter.action) || "likes";
+  const action = (e && e.parameter && e.parameter.action) || "public";
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
+  if (action === "public") {
+    return jsonResponse({
+      ok: true,
+      likes: readLikesMap(ss),
+      approved: readApprovedSubmissions(ss)
+    });
+  }
+
   if (action === "likes") {
-    const sheet = ss.getSheetByName(SHEETS.LIKES);
-    const values = sheet.getDataRange().getValues();
-    const likes = {};
-    for (let i = 1; i < values.length; i++) {
-      const key = String(values[i][0] || "").trim();
-      if (key) likes[key] = Math.max(0, Number(values[i][1] || 0));
-    }
-    return jsonResponse({ ok: true, likes });
+    return jsonResponse({ ok: true, likes: readLikesMap(ss) });
   }
 
   return jsonResponse({ ok: true, message: "IPF Analytics endpoint active" });
@@ -144,6 +210,7 @@ function doPost(e) {
         data.createdAt || now,
         data.status || "new"
       ]);
+      notifyBug(data);
       return jsonResponse({ ok: true });
     }
 

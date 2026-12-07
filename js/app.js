@@ -5,7 +5,7 @@
  * например: python -m http.server 8000, а не открывайте index.html через file://.
  */
 const CONFIG = {
-  APPS_SCRIPT_URL: "",           // URL веб-приложения Google Apps Script (см. ANALYTICS_GUIDE.md) — собирает лайки, события, материалы и баг-репорты в Google Таблицу
+  APPS_SCRIPT_URL: "https://script.google.com/macros/s/AKfycbxDDx_N-Dn8ZCZlKyDYXrV3daW5lfJcoVlBQO186rvFYLQFER4PgguJtCcbznTsOX_Z/exec", // URL веб-приложения Google Apps Script (см. ANALYTICS_GUIDE.md) — собирает лайки, события, материалы и баг-репорты в Google Таблицу
   CONTENT_WEBHOOK_URL: "",       // Google Apps Script / Formspree / свой endpoint для предложенных материалов
   BUG_WEBHOOK_URL: "",           // отдельный endpoint для баг-репортов
   ANALYTICS_WEBHOOK_URL: "",     // необязательно: события аналитики в таблицу/endpoint
@@ -182,8 +182,15 @@ async function postWebhook(url, payload) {
   }
 }
 
+const REMOTE_APPROVED = [];
+
+function getApprovedItems(type) {
+  return REMOTE_APPROVED.filter((item) => item.type === type);
+}
+
 function getPendingItems(type) {
-  return readStorage(STORAGE.submissions, []).filter((item) => item.type === type);
+  const approvedIds = new Set(REMOTE_APPROVED.map((item) => item.id).filter(Boolean));
+  return readStorage(STORAGE.submissions, []).filter((item) => item.type === type && !approvedIds.has(item.id));
 }
 
 function addPendingBadge(isPending) {
@@ -292,11 +299,15 @@ function updateThemeButton() {
 
 /* ------------------------------ Лайфхаки ------------------------------ */
 function allLifehacks() {
+  const approvedItems = getApprovedItems("lifehack").map((item) => ({
+    id: item.id, title: item.title, category: item.category || "От студентов", content: item.content,
+    author: "Одобрено · студент ИПФ", isPending: false, createdAt: (item.createdAt || "").slice(0, 10)
+  }));
   const userItems = getPendingItems("lifehack").map((item) => ({
     id: item.id, title: item.title, category: item.category || "От студентов", content: item.content,
     author: item.author || "Студент ИПФ", isPending: true, createdAt: item.createdAt
   }));
-  return [...(DATA.lifehacks || []).map((item) => ({ ...item, isPending: false })), ...userItems];
+  return [...(DATA.lifehacks || []).map((item) => ({ ...item, isPending: false })), ...approvedItems, ...userItems];
 }
 
 function renderLifehacks() {
@@ -354,6 +365,7 @@ function renderTemplates() {
     const textMatch = `${item.subject} ${item.title} ${item.workType}`.toLowerCase().includes(search);
     return typeMatch && subjectMatch && textMatch;
   });
+  const approvedTemplates = getApprovedItems("template").map((item) => ({ id: item.id, title: item.title, content: item.content, related: item.related }));
   const pendingTemplates = getPendingItems("template").map((item) => ({ id: item.id, title: item.title, content: item.content, related: item.related }));
   const templateCards = items.map((item) => {
     const file = safeURL(item.fileUrl);
@@ -367,8 +379,9 @@ function renderTemplates() {
       <div class="card-link-row">${file ? `<a class="mini-button primary-mini" href="${escapeHTML(file)}" download data-download-template="${escapeHTML(item.id)}">Скачать файл ↓</a>` : `<span class="mini-button">Файл не указан</span>`}<button class="mini-button" type="button" data-copy-checklist="${escapeHTML(item.id)}">Скопировать чек-лист</button></div>
     </article>`;
   }).join("");
+  const approvedTemplateCards = approvedTemplates.filter((item) => `${item.title} ${item.content} ${item.related}`.toLowerCase().includes(search)).map((item) => `<article class="content-card"><div class="card-topline"><span class="card-category">От студентов</span><span class="muted">Одобрено</span></div><h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.content)}</p><div class="card-meta">${escapeHTML(item.related || "Шаблон / пожелание")}</div></article>`).join("");
   const pendingCards = pendingTemplates.filter((item) => `${item.title} ${item.content} ${item.related}`.toLowerCase().includes(search)).map((item) => `<article class="content-card"><div class="card-topline"><span class="card-category">Предложение студента</span><span class="moderation-label">На модерации</span></div><h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.content)}</p><div class="card-meta">${escapeHTML(item.related || "Шаблон / пожелание")}</div><div class="card-actions"><span class="muted">Ваша запись</span><button class="mini-button danger-mini" type="button" data-delete-submission="${escapeHTML(item.id || "")}">Удалить</button></div></article>`).join("");
-  grid.innerHTML = templateCards + pendingCards || '<div class="empty-state"><strong>Подходящих шаблонов нет</strong>Попробуй другой тип работы или поисковый запрос.</div>';
+  grid.innerHTML = templateCards + approvedTemplateCards + pendingCards || '<div class="empty-state"><strong>Подходящих шаблонов нет</strong>Попробуй другой тип работы или поисковый запрос.</div>';
 }
 
 function bindTemplates() {
@@ -404,10 +417,12 @@ function bindTemplates() {
 
 /* ------------------------------ Преподаватели ------------------------------ */
 function allTeachers() {
-  const tips = readStorage(STORAGE.teacherTips, []);
+  const approvedIds = new Set(REMOTE_APPROVED.map((item) => item.id).filter(Boolean));
+  const approvedTips = getApprovedItems("teacherTip");
+  const tips = readStorage(STORAGE.teacherTips, []).filter((tip) => !approvedIds.has(tip.id));
   return (DATA.teachers || []).filter((teacher) => !teacher._template && teacher.fullName).map((teacher) => ({
     ...teacher,
-    lifehacks: teacher.lifehacks || [],
+    lifehacks: [...(teacher.lifehacks || []), ...approvedTips.filter((tip) => tip.related === teacher.fullName).map((tip) => tip.content)],
     userTips: tips.filter((tip) => tip.related === teacher.fullName)
   }));
 }
@@ -475,10 +490,13 @@ function bindTeachers() {
 
 /* ------------------------------ Цитаты ------------------------------ */
 function allQuotes() {
+  const approvedQuotes = getApprovedItems("quote").map((item) => ({
+    id: item.id, quote: item.content, attribution: "Студент ИПФ", date: (item.createdAt || localDateString()).slice(0, 10), sourceType: "student", isPending: false
+  }));
   const additions = getPendingItems("quote").map((item) => ({
     id: item.id, quote: item.content, attribution: item.author || "Студент ИПФ", date: item.createdAt.slice(0, 10), sourceType: "student", isPending: true
   }));
-  return [...(DATA.quotes || []).map((item) => ({ ...item, isPending: false })), ...additions]
+  return [...(DATA.quotes || []).map((item) => ({ ...item, isPending: false })), ...approvedQuotes, ...additions]
     .filter((item) => item.date && item.date <= localDateString())
     .sort((a, b) => b.date.localeCompare(a.date));
 }
@@ -537,12 +555,18 @@ function bindQuotes() {
 
 /* ------------------------------ Места и блюда ------------------------------ */
 function allSpots() {
+  const approvedSpots = getApprovedItems("spot").map((item) => ({
+    id: item.id, name: item.title, kind: item.related || "Место / блюдо", description: item.content,
+    price: item.price === "" || item.price === null || item.price === undefined ? null : Number(item.price),
+    budget: item.price !== "" && item.price !== null && item.price !== undefined && Number(item.price) <= 350,
+    wishes: [], isPending: false
+  }));
   const additions = getPendingItems("spot").map((item) => ({
     id: item.id, name: item.title, kind: item.related || "Место / блюдо", description: item.content,
     price: item.price === "" ? null : Number(item.price), budget: item.price !== "" && Number(item.price) <= 350,
     wishes: [], isPending: true
   }));
-  return [...(DATA.spots || []).map((item) => ({ ...item, isPending: false })), ...additions];
+  return [...(DATA.spots || []).map((item) => ({ ...item, isPending: false })), ...approvedSpots, ...additions];
 }
 
 function renderSpots() {
@@ -578,8 +602,9 @@ function populateGlossaryCategories() {
 function renderGlossary() {
   const query = $("#glossarySearch").value.trim().toLowerCase();
   const category = $("#glossaryCategory").value;
+  const approvedGlossary = getApprovedItems("glossary").map((item) => ({ id: item.id, term: item.title, category: item.category || "От студентов", definition: item.content, isPending: false }));
   const pendingGlossary = getPendingItems("glossary").map((item) => ({ id: item.id, term: item.title, category: item.category || "От студентов", definition: item.content, isPending: true }));
-  const items = [...(DATA.glossary || []), ...pendingGlossary].filter((item) => {
+  const items = [...(DATA.glossary || []), ...approvedGlossary, ...pendingGlossary].filter((item) => {
     return (category === "all" || item.category === category) && `${item.term} ${item.definition} ${item.category}`.toLowerCase().includes(query);
   });
   $("#glossaryGrid").innerHTML = items.length ? items.map((item) => `<details class="glossary-item"><summary>${escapeHTML(item.term)}<span class="glossary-category">${escapeHTML(item.category || "Термин")}${item.isPending ? " · на модерации" : ""}</span></summary><p>${escapeHTML(item.definition)}</p>${item.isPending ? `<div class="card-actions"><span class="muted">Ваша запись</span><button class="mini-button danger-mini" type="button" data-delete-submission="${escapeHTML(item.id || "")}">Удалить</button></div>` : ""}</details>`).join("") : '<div class="empty-state"><strong>Термин не найден</strong>Попробуй другое слово.</div>';
@@ -1002,7 +1027,18 @@ async function loadGlobalLikes() {
   if (CONFIG.APPS_SCRIPT_URL) {
     try {
       const sep = CONFIG.APPS_SCRIPT_URL.includes("?") ? "&" : "?";
-      const res = await fetch(`${CONFIG.APPS_SCRIPT_URL}${sep}action=likes`, { cache: "no-cache" });
+      let res = await fetch(`${CONFIG.APPS_SCRIPT_URL}${sep}action=public`, { cache: "no-cache" });
+      if (res.ok) {
+        const payload = await res.json();
+        if (payload && payload.likes) {
+          Object.entries(payload.likes).forEach(([k, v]) => { globalLikes[k] = Number(v || 0); });
+        }
+        if (payload && Array.isArray(payload.approved)) {
+          REMOTE_APPROVED.splice(0, REMOTE_APPROVED.length, ...payload.approved);
+        }
+        if (payload && payload.likes) return;
+      }
+      res = await fetch(`${CONFIG.APPS_SCRIPT_URL}${sep}action=likes`, { cache: "no-cache" });
       if (res.ok) {
         const payload = await res.json();
         if (payload && payload.likes) {
@@ -1010,7 +1046,7 @@ async function loadGlobalLikes() {
         }
       }
     } catch (err) {
-      console.warn("Не удалось загрузить общие лайки из Google Apps Script:", err);
+      console.warn("Не удалось загрузить общие данные из Google Apps Script:", err);
     }
   }
 }
