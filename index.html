@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=PT+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css?v=8">
+  <link rel="stylesheet" href="css/style.css?v=9">
   <!-- Аналитика: раскомментируйте и вставьте свой идентификатор Яндекс.Метрики.
   <script type="text/javascript">
     (function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
@@ -89,6 +89,15 @@
           <button class="quick-card" data-tab="teachers"><span class="quick-icon">◉</span><strong>Преподаватели</strong><small>Кафедры, дисциплины и советы студентов</small><span class="quick-arrow">↗</span></button>
           <button class="quick-card" data-tab="campus"><span class="quick-icon">⌖</span><strong>Кампус и еда</strong><small>Полезные ссылки, FAQ и где перекусить</small><span class="quick-arrow">↗</span></button>
           <button class="quick-card quick-card-accent" data-tab="contribute"><span class="quick-icon">＋</span><strong>Помощь и материалы</strong><small>Поделись советом или сообщи об ошибке</small><span class="quick-arrow">↗</span></button>
+        </div>
+      </section>
+
+      <section class="subsection stats-section" id="statsSection">
+        <div class="section-heading"><div><span class="eyebrow">АНАЛИТИКА ПРОЕКТА</span><h2>Статистика лайков и активности</h2></div><span class="pill pill-soft" id="analyticsModeBadge">Локальный учёт + экспорт</span></div>
+        <div class="stats-grid" id="statsSummaryGrid"></div>
+        <div class="panel stats-panel">
+          <div class="panel-heading"><div><h3>Популярные лайфхаки и цитаты</h3><p class="muted small">Учитываются реакции со всех устройств через Google Таблицу и локальная активность.</p></div><div class="form-actions"><button class="mini-button primary-mini" type="button" id="exportStatsCsv">Скачать отчёт (CSV для Excel)</button><button class="mini-button" type="button" id="copyStatsJson">Скопировать сводку (JSON)</button></div></div>
+          <div class="stats-table-wrap" id="statsTopTable"></div>
         </div>
       </section>
     </section>
@@ -261,8 +270,53 @@
         <button class="subtab-link is-active" data-tab="contribute" role="tab" aria-selected="true">Добавить материал</button>
         <button class="subtab-link" data-tab="support" role="tab" aria-selected="false">Поддержка и баги</button>
       </div>
-      <div class="page-heading"><div><span class="eyebrow">СТУДЕНТЫ ПОМОГАЮТ СТУДЕНТАМ</span><h1>Докинуть <span>материал.</span></h1><p>Поделись проверенным советом, полезным местом или шаблоном. После отправки запись появится у тебя с пометкой «На модерации».</p></div></div>
-      <div class="form-layout"><form class="panel form-panel" id="contributionForm"><div class="form-heading"><h2>Новая запись</h2><span class="required-note">* обязательные поля</span></div><label class="field-label">Тип материала *<select name="type" id="contributionType" required><option value="lifehack">Лайфхак</option><option value="teacherTip">Лайфхак по преподавателю</option><option value="quote">Цитата дня</option><option value="spot">Место / блюдо и цена</option><option value="glossary">Термин в словарик</option><option value="template">Шаблон / пожелание</option></select></label><label class="field-label">Заголовок *<input name="title" required maxlength="120" placeholder="Коротко: о чём материал"></label><div class="form-two"><label class="field-label">Категория<select name="category" id="contributionCategory"><option>Учёба и пары</option><option>Кампус и быт</option><option>Актив и социализация</option><option>От студентов</option></select></label><label class="field-label">Преподаватель / предмет<input name="related" maxlength="120" placeholder="При необходимости"></label></div><label class="field-label">Описание / текст *<textarea name="content" rows="6" required maxlength="3000" placeholder="Расскажи подробнее. Укажи источник, если это важно."></textarea></label><div class="form-two"><label class="field-label">Цена, ₽<input name="price" type="number" min="0" step="1" placeholder="Если применимо"></label><label class="field-label">Контакт для уточнения<input name="contact" maxlength="100" placeholder="Необязательно"></label></div><label class="consent-line"><input type="checkbox" name="consent" required><span>Подтверждаю, что не добавляю личные данные других людей и не выдаю неподтверждённые сведения за официальные.</span></label><div class="form-actions"><button class="button button-primary" type="submit">Отправить материал</button><button class="button button-outline" type="button" id="copyContribution">Скопировать JSON для Telegram</button></div><p class="form-status" id="contributionStatus" role="status"></p></form><aside class="panel side-note"><img class="side-note-photo" src="assets/img/psu/university-life-2.jpg" alt="Студенческая команда ПГНИУ" loading="lazy"><span class="side-note-icon">✳</span><h3>Как это работает?</h3><ol><li>Запись сохраняется локально в браузере.</li><li>Если подключён webhook, сайт отправит копию администратору.</li><li>До проверки материал будет помечен как «На модерации».</li></ol><p class="muted small">Локальная запись не попадёт к другим пользователям автоматически. Для общей базы настройте webhook в <code>js/app.js</code>.</p><div id="mySubmissions" class="local-history"></div></aside></div>
+      <div class="page-heading"><div><span class="eyebrow">СТУДЕНТЫ ПОМОГАЮТ СТУДЕНТАМ</span><h1>Докинуть <span>материал.</span></h1><p>Выбери тип материала — форма сама подстроит нужные поля и отправит запись на проверку.</p></div></div>
+      <div class="form-layout">
+        <form class="panel form-panel" id="contributionForm">
+          <div class="form-heading"><h2>Новая запись</h2><span class="required-note">* обязательные поля</span></div>
+          <label class="field-label">Тип материала *
+            <select name="type" id="contributionType" required>
+              <option value="lifehack">Лайфхак</option>
+              <option value="teacherTip">Совет по преподавателю</option>
+              <option value="spot">Совет по столовой / где поесть</option>
+              <option value="glossary">Термин в словарик</option>
+              <option value="template">Пожелание по шаблону</option>
+            </select>
+          </label>
+          <div class="field-group" id="teacherPickerGroup" hidden>
+            <div class="field-label">Выбери преподавателя *
+              <input id="teacherPickerSearch" type="search" placeholder="Найти преподавателя по фамилии...">
+              <input type="hidden" name="related" id="selectedTeacherInput">
+            </div>
+            <div class="teacher-picker-grid" id="teacherPickerGrid"></div>
+          </div>
+          <div class="field-group" id="titleFieldGroup">
+            <label class="field-label"><span id="titleFieldLabel">Заголовок *</span><input name="title" id="contributionTitle" required maxlength="120" placeholder="Коротко: о чём материал"></label>
+          </div>
+          <div class="field-group" id="categoryFieldGroup">
+            <label class="field-label">Категория
+              <select name="category" id="contributionCategory">
+                <option>Учёба и пары</option>
+                <option>Кампус и быт</option>
+                <option>Актив и социализация</option>
+                <option>От студентов</option>
+              </select>
+            </label>
+          </div>
+          <label class="field-label"><span id="contentFieldLabel">Описание *</span><textarea name="content" id="contributionContent" rows="5" required maxlength="3000" placeholder="Расскажи подробнее полезный совет..."></textarea></label>
+          <label class="field-label">Контакт для связи (необязательно)<input name="contact" maxlength="100" placeholder="Telegram, ВК или почта — по желанию"></label>
+          <div class="form-actions"><button class="button button-primary" type="submit">Отправить материал</button></div>
+          <p class="form-status" id="contributionStatus" role="status"></p>
+        </form>
+        <aside class="panel side-note">
+          <img class="side-note-photo" src="assets/img/psu/university-life-2.jpg" alt="Студенческая команда ПГНИУ" loading="lazy">
+          <span class="side-note-icon">✈</span>
+          <h3>Отправка в Telegram-бот</h3>
+          <p>Запись сразу отправляется разработчикам в наш Telegram-бот <strong>@ipf_psu_mod_bot</strong> на проверку. Можешь оставить контакт, если потребуется что-то уточнить — а дальше там уже всё проверят.</p>
+          <p class="muted small">Статус своих записей видно ниже: ✅ одобрено, ❌ отклонено или ⏳ на проверке.</p>
+          <div id="mySubmissions" class="local-history"></div>
+        </aside>
+      </div>
     </section>
 
     <!-- ==================== ПОМОЩЬ: ПОДДЕРЖКА И БАГИ ==================== -->
@@ -271,16 +325,25 @@
         <button class="subtab-link" data-tab="contribute" role="tab" aria-selected="false">Добавить материал</button>
         <button class="subtab-link is-active" data-tab="support" role="tab" aria-selected="true">Поддержка и баги</button>
       </div>
-      <div class="page-heading"><div><span class="eyebrow">МЫ ПОПРАВИМ</span><h1>Поддержка <span>и баг-репорты.</span></h1><p>Расскажи о сломанной ссылке, некорректной информации, опечатке или проблеме с отображением.</p></div></div>
-      <div class="form-layout"><form class="panel form-panel" id="bugReportForm"><div class="form-heading"><h2>Сообщить о проблеме</h2><span class="required-note">* обязательные поля</span></div><label class="field-label">Тип обращения *<select name="kind" required><option>Техническая ошибка</option><option>Проблема с вёрсткой</option><option>Не работает ссылка или скачивание</option><option>Опечатка / неактуальные данные</option><option>Предложение по улучшению</option></select></label><label class="field-label">Раздел сайта *<select name="section" id="reportSection" required><option value="Не определён">Не определён</option><option value="Главная">Главная</option><option value="Лайфхаки">Лайфхаки</option><option value="Шаблоны">Шаблоны</option><option value="Преподаватели">Преподаватели</option><option value="Цитаты">Цитаты</option><option value="Где поесть">Где поесть</option><option value="Словарик">Словарик</option><option value="Кампус и FAQ">Кампус и FAQ</option><option value="Материалы студентов">Материалы студентов</option></select></label><label class="field-label">Что делали и что произошло? *<textarea name="description" rows="5" required maxlength="3000" placeholder="Например: открыл раздел «Шаблоны», нажал «Скачать», но файл не загрузился..."></textarea></label><label class="field-label">Контакт для обратной связи<input name="contact" maxlength="120" placeholder="Telegram или почта — по желанию"></label><label class="field-label">Технический контекст<textarea name="technicalContext" id="technicalContext" rows="4" aria-label="Технический контекст"></textarea></label><div class="form-actions"><button class="button button-primary" type="submit">Отправить баг-репорт</button><button class="button button-outline" type="button" id="copyBugReport">Скопировать баг-репорт для админа</button></div><p class="form-status" id="bugStatus" role="status"></p></form><aside class="panel side-note"><img class="side-note-photo" src="assets/img/psu/study-2.jpg" alt="Студенты ПГНИУ у входа в университет" loading="lazy"><span class="side-note-icon">⌘</span><h3>Что приложить?</h3><p>Полезно указать шаги, на которых появилась ошибка, и название браузера. Не отправляй пароли, документы и другие личные данные.</p><div class="card-link-row"><button class="mini-button primary-mini" type="button" data-open-map>Открыть карту кампуса →</button></div><div id="bugHistory" class="local-history"></div></aside></div>
-      <section class="subsection stats-section" id="statsSection">
-        <div class="section-heading"><div><span class="eyebrow">АНАЛИТИКА ПРОЕКТА</span><h2>Статистика лайков и активности</h2></div><span class="pill pill-soft" id="analyticsModeBadge">Локальный учёт + экспорт</span></div>
-        <div class="stats-grid" id="statsSummaryGrid"></div>
-        <div class="panel stats-panel">
-          <div class="panel-heading"><div><h3>Популярные лайфхаки и цитаты</h3><p class="muted small">Учитываются реакции на этом устройстве и общая база, если подключён Google Apps Script или Supabase.</p></div><div class="form-actions"><button class="mini-button primary-mini" type="button" id="exportStatsCsv">Скачать отчёт (CSV для Excel)</button><button class="mini-button" type="button" id="copyStatsJson">Скопировать сводку (JSON)</button></div></div>
-          <div class="stats-table-wrap" id="statsTopTable"></div>
-        </div>
-      </section>
+      <div class="page-heading"><div><span class="eyebrow">МЫ ПОПРАВИМ</span><h1>Поддержка <span>и баг-репорты.</span></h1><p>Расскажи о сломанной ссылке, ошибке или неточности — разберёмся и пофиксим.</p></div></div>
+      <div class="form-layout">
+        <form class="panel form-panel" id="bugReportForm">
+          <div class="form-heading"><h2>Сообщить о баге</h2><span class="required-note">* обязательные поля</span></div>
+          <label class="field-label">Название бага *<input name="title" required maxlength="120" placeholder="Коротко: что не работает"></label>
+          <label class="field-label">Описание бага *<textarea name="description" rows="5" required maxlength="3000" placeholder="Расскажи подробнее, в каком разделе и что произошло..."></textarea></label>
+          <label class="field-label">Контакт для связи (необязательно)<input name="contact" maxlength="120" placeholder="Почта, ВК или Telegram — по желанию"></label>
+          <div class="form-actions"><button class="button button-primary" type="submit">Отправить баг</button></div>
+          <p class="form-status" id="bugStatus" role="status"></p>
+        </form>
+        <aside class="panel side-note">
+          <img class="side-note-photo" src="assets/img/psu/study-2.jpg" alt="Студенты ПГНИУ у входа в университет" loading="lazy">
+          <span class="side-note-icon">🐞</span>
+          <h3>Как чинятся баги</h3>
+          <p>Сообщение сразу приходит разработчикам в Telegram-бот <strong>@ipf_psu_mod_bot</strong>. Можешь оставить контакт — и здесь же в списке ниже увидишь статус: ✅ пофикшено, ❌ отклонено или ⏳ в работе.</p>
+          <div class="card-link-row"><button class="mini-button primary-mini" type="button" data-open-map>Открыть карту кампуса →</button></div>
+          <div id="bugHistory" class="local-history"></div>
+        </aside>
+      </div>
     </section>
   </main>
 
@@ -310,6 +373,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="js/app.js?v=8" defer></script>
+  <script src="js/app.js?v=9" defer></script>
 </body>
 </html>

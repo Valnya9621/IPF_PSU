@@ -183,6 +183,8 @@ async function postWebhook(url, payload) {
 }
 
 const REMOTE_APPROVED = [];
+const REMOTE_SUBMISSION_STATUSES = {};
+const REMOTE_BUG_STATUSES = {};
 
 function getApprovedItems(type) {
   return REMOTE_APPROVED.filter((item) => item.type === type);
@@ -193,8 +195,27 @@ function getPendingItems(type) {
   return readStorage(STORAGE.submissions, []).filter((item) => item.type === type && !approvedIds.has(item.id));
 }
 
-function addPendingBadge(isPending) {
-  return isPending ? '<span class="moderation-label">На модерации</span>' : "";
+function getSubmissionStatusInfo(item) {
+  const st = REMOTE_SUBMISSION_STATUSES[item.id] || item.status || "pending";
+  if (st === "approved" || st === "published") return { cls: "status-ok", label: "✅ Одобрено" };
+  if (st === "rejected") return { cls: "status-bad", label: "❌ Отклонено" };
+  return { cls: "status-wait", label: "⏳ На проверке" };
+}
+
+function getBugStatusInfo(item) {
+  const st = REMOTE_BUG_STATUSES[item.id] || item.status || "new";
+  if (st === "resolved" || st === "fixed") return { cls: "status-ok", label: "✅ Пофикшено" };
+  if (st === "rejected") return { cls: "status-bad", label: "❌ Отклонено" };
+  return { cls: "status-wait", label: "⏳ В работе" };
+}
+
+function addPendingBadge(isPending, item = null) {
+  if (!isPending) return "";
+  if (item) {
+    const info = getSubmissionStatusInfo(item);
+    return `<span class="status-badge ${info.cls}">${info.label}</span>`;
+  }
+  return '<span class="moderation-label">На проверке</span>';
 }
 
 /* ------------------------------ Навигация ------------------------------ */
@@ -236,10 +257,8 @@ function openTab(tabName, options = {}) {
   $("#mainNav")?.classList.remove("is-open");
   $("#menuToggle")?.setAttribute("aria-expanded", "false");
   if (!options.keepScroll) window.scrollTo({ top: 0, behavior: "smooth" });
-  if (tab === "support") {
-    populateTechnicalContext();
-    renderStatsSection();
-  }
+  if (tab === "home") renderStatsSection();
+  if (tab === "contribute") updateContributionFormFields();
   trackEvent("tab_view", { tab, label: TAB_LABELS[tab] });
   if (options.updateHash !== false && history.replaceState) {
     history.replaceState(null, "", `#${tab}`);
@@ -326,7 +345,7 @@ function renderLifehacks() {
     const image = safeURL(item.image);
     return `<article class="content-card">
       ${image ? `<img class="card-illustration" src="${escapeHTML(image)}" alt="" loading="lazy" onerror="this.remove()">` : `<div class="card-illustration" aria-hidden="true">✦</div>`}
-      <div class="card-topline"><span class="card-category">${escapeHTML(item.category || "От студентов")}</span>${addPendingBadge(item.isPending)}</div>
+      <div class="card-topline"><span class="card-category">${escapeHTML(item.category || "От студентов")}</span>${addPendingBadge(item.isPending, item)}</div>
       <h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.content)}</p>
       <div class="card-meta">${escapeHTML(item.author || "Студенческая подборка")}${item.createdAt ? ` · ${escapeHTML(item.createdAt)}` : ""}</div>
       <div class="card-actions"><button class="reaction-button ${liked ? "is-liked" : ""}" data-like="lifehack" data-id="${escapeHTML(item.id)}" aria-pressed="${liked}">♡ Полезно <b>${count}</b></button>${item.isPending ? `<button class="mini-button danger-mini" type="button" data-delete-submission="${escapeHTML(item.id || item.createdAt || "")}">Удалить</button>` : `<span class="muted">Совет</span>`}</div>
@@ -475,16 +494,15 @@ function bindTeachers() {
   $("#teachersGrid")?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-teacher-tip]");
     if (!button) return;
-    const related = $("#contributionForm [name='related']");
-    if (related) related.value = button.dataset.teacherTip;
     $("#contributionType").value = "teacherTip";
+    selectTeacherForTip(button.dataset.teacherTip);
     openTab("contribute");
-    $("#contributionForm [name='title']")?.focus();
+    $("#contributionContent")?.focus();
   });
   $("[data-prefill-teacher]")?.addEventListener("click", () => {
     $("#contributionType").value = "teacherTip";
     openTab("contribute");
-    $("#contributionForm [name='related']")?.focus();
+    $("#teacherPickerSearch")?.focus();
   });
 }
 
@@ -561,11 +579,14 @@ function allSpots() {
     budget: item.price !== "" && item.price !== null && item.price !== undefined && Number(item.price) <= 350,
     wishes: [], isPending: false
   }));
-  const additions = getPendingItems("spot").map((item) => ({
-    id: item.id, name: item.title, kind: item.related || "Место / блюдо", description: item.content,
-    price: item.price === "" ? null : Number(item.price), budget: item.price !== "" && Number(item.price) <= 350,
-    wishes: [], isPending: true
-  }));
+  const additions = getPendingItems("spot").map((item) => {
+    const hasPrice = item.price !== undefined && item.price !== null && item.price !== "";
+    return {
+      id: item.id, name: item.title, kind: item.related || "Место / блюдо", description: item.content,
+      price: hasPrice ? Number(item.price) : null, budget: hasPrice && Number(item.price) <= 350,
+      wishes: [], isPending: true
+    };
+  });
   return [...(DATA.spots || []).map((item) => ({ ...item, isPending: false })), ...approvedSpots, ...additions];
 }
 
@@ -575,7 +596,7 @@ function renderSpots() {
   const grid = $("#spotsGrid");
   grid.innerHTML = items.length ? items.map((item) => {
     const price = item.price === null || item.price === undefined ? "Цена уточняется" : `${Number(item.price).toLocaleString("ru-RU")} ₽`;
-    const status = item.isPending ? '<span class="moderation-label">На модерации</span>' : item.isTemplate ? '<span class="moderation-label">Пример · проверить</span>' : "";
+    const status = item.isPending ? addPendingBadge(true, item) : item.isTemplate ? '<span class="moderation-label">Пример · проверить</span>' : "";
     const priceLabel = item.isTemplate && item.price !== null && item.price !== undefined ? `Примерно: ${price}` : price;
     const image = safeURL(item.image);
     const media = image
@@ -632,17 +653,104 @@ function bindGlossary() {
 }
 
 /* ------------------------------ Материалы студентов ------------------------------ */
+function selectTeacherForTip(fullName) {
+  const hidden = $("#selectedTeacherInput");
+  if (hidden) hidden.value = fullName || "";
+  $$(".teacher-pick-card").forEach((card) => {
+    card.classList.toggle("is-selected", card.dataset.pickTeacher === fullName);
+    card.setAttribute("aria-pressed", String(card.dataset.pickTeacher === fullName));
+  });
+}
+
+function renderTeacherPicker() {
+  const grid = $("#teacherPickerGrid");
+  if (!grid) return;
+  const query = ($("#teacherPickerSearch")?.value || "").trim().toLowerCase();
+  const selected = $("#selectedTeacherInput")?.value || "";
+  const teachers = (DATA.teachers || []).filter((t) => !t._template && t.fullName && `${t.fullName} ${t.department || ""}`.toLowerCase().includes(query));
+  grid.innerHTML = teachers.length
+    ? teachers.map((t) => {
+        const img = safeURL(t.photo);
+        const initials = t.fullName.split(/\s+/).slice(0, 2).map((p) => p[0] || "").join("");
+        const active = selected === t.fullName;
+        return `<button class="teacher-pick-card ${active ? "is-selected" : ""}" type="button" data-pick-teacher="${escapeHTML(t.fullName)}" aria-pressed="${active}">
+          <span class="teacher-pick-photo">${img ? `<img src="${escapeHTML(img)}" alt="${escapeHTML(t.fullName)}" loading="lazy" onerror="this.parentElement.textContent='${escapeHTML(initials)}'">` : escapeHTML(initials)}</span>
+          <span class="teacher-pick-info"><strong>${escapeHTML(t.fullName)}</strong><small>${escapeHTML(t.department || "")}</small></span>
+        </button>`;
+      }).join("")
+    : '<p class="muted small">Преподаватель не найден.</p>';
+}
+
+function updateContributionFormFields() {
+  const type = $("#contributionType")?.value || "lifehack";
+  const teacherGroup = $("#teacherPickerGroup");
+  const titleGroup = $("#titleFieldGroup");
+  const categoryGroup = $("#categoryFieldGroup");
+  const titleInput = $("#contributionTitle");
+  const titleLabel = $("#titleFieldLabel");
+  const contentLabel = $("#contentFieldLabel");
+  const contentInput = $("#contributionContent");
+  if (!titleInput || !contentInput) return;
+
+  if (teacherGroup) teacherGroup.hidden = type !== "teacherTip";
+  if (categoryGroup) categoryGroup.hidden = type !== "lifehack";
+
+  if (type === "teacherTip") {
+    if (titleGroup) titleGroup.hidden = true;
+    titleInput.required = false;
+    contentLabel.textContent = "Краткий совет по преподавателю *";
+    contentInput.placeholder = "Как проходят пары, на что обращает внимание на зачёте...";
+    renderTeacherPicker();
+  } else if (type === "spot") {
+    if (titleGroup) titleGroup.hidden = false;
+    titleInput.required = false;
+    titleLabel.textContent = "Название места (необязательно)";
+    titleInput.placeholder = "Например: Столовая во 2 корпусе или кофейня рядом";
+    contentLabel.textContent = "Что посоветуешь? *";
+    contentInput.placeholder = "Что вкусного и недорогого взять, когда меньше очередь...";
+  } else if (type === "glossary") {
+    if (titleGroup) titleGroup.hidden = false;
+    titleInput.required = true;
+    titleLabel.textContent = "Термин *";
+    titleInput.placeholder = "Например: Коллоквиум или БРС";
+    contentLabel.textContent = "Простое объяснение *";
+    contentInput.placeholder = "Объясни своими словами для первокурсника...";
+  } else if (type === "template") {
+    if (titleGroup) titleGroup.hidden = false;
+    titleInput.required = true;
+    titleLabel.textContent = "Какой шаблон нужен или что поправить? *";
+    titleInput.placeholder = "Например: Шаблон титульника кафедры истории";
+    contentLabel.textContent = "Подробности *";
+    contentInput.placeholder = "Что именно добавить или изменить в шаблонах...";
+  } else {
+    if (titleGroup) titleGroup.hidden = false;
+    titleInput.required = true;
+    titleLabel.textContent = "Заголовок *";
+    titleInput.placeholder = "Коротко: о чём лайфхак";
+    contentLabel.textContent = "Описание совета *";
+    contentInput.placeholder = "Расскажи подробнее, чем этот совет поможет первокурснику...";
+  }
+}
+
 function buildContributionPayload(form) {
   const formData = new FormData(form);
   const now = new Date();
+  const type = String(formData.get("type") || "lifehack");
+  const related = String(formData.get("related") || "").trim();
+  let title = String(formData.get("title") || "").trim();
+  const content = String(formData.get("content") || "").trim();
+  if (type === "teacherTip" && !title) {
+    title = related ? `Совет: ${related}` : "Совет по преподавателю";
+  } else if (type === "spot" && !title) {
+    title = content.split(/\r?\n/)[0].slice(0, 60) || "Совет по столовой";
+  }
   return {
     id: `student-${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`,
-    type: String(formData.get("type")),
-    title: String(formData.get("title") || "").trim(),
-    category: String(formData.get("category") || "От студентов"),
-    related: String(formData.get("related") || "").trim(),
-    content: String(formData.get("content") || "").trim(),
-    price: String(formData.get("price") || "").trim(),
+    type,
+    title,
+    category: type === "lifehack" ? String(formData.get("category") || "От студентов") : "От студентов",
+    related: type === "teacherTip" ? related : "",
+    content,
     contact: String(formData.get("contact") || "").trim(),
     author: "Предложение студента",
     status: "pending",
@@ -746,7 +854,8 @@ function renderSubmissionHistory() {
   const list = items.length
     ? items.map((item) => {
         const key = item.id || item.createdAt || "";
-        return `<div class="history-item history-item-row"><div><strong>${escapeHTML(item.title)}</strong><span>На модерации · ${new Date(item.createdAt).toLocaleDateString("ru-RU")}</span></div><button class="inline-delete-btn" type="button" data-delete-submission="${escapeHTML(key)}" title="Удалить запись" aria-label="Удалить запись">✕</button></div>`;
+        const info = getSubmissionStatusInfo(item);
+        return `<div class="history-item history-item-row"><div><strong>${escapeHTML(item.title)}</strong><span><span class="status-badge ${info.cls}">${info.label}</span> · ${new Date(item.createdAt).toLocaleDateString("ru-RU")}</span></div><button class="inline-delete-btn" type="button" data-delete-submission="${escapeHTML(key)}" title="Удалить запись" aria-label="Удалить запись">✕</button></div>`;
       }).join("")
     : '<p class="muted small">Пока ничего не отправлено.</p>';
   root.innerHTML = `<div class="history-head"><h4>Мои отправки · ${items.length}</h4>${clearBtn}</div>${list}`;
@@ -754,73 +863,57 @@ function renderSubmissionHistory() {
 
 function bindContributionForm() {
   const form = $("#contributionForm");
+  const typeSelect = $("#contributionType");
+  typeSelect?.addEventListener("change", updateContributionFormFields);
+  $("#teacherPickerSearch")?.addEventListener("input", renderTeacherPicker);
+  $("#teacherPickerGrid")?.addEventListener("click", (event) => {
+    const card = event.target.closest("[data-pick-teacher]");
+    if (!card) return;
+    selectTeacherForTip(card.dataset.pickTeacher);
+  });
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
+    const status = $("#contributionStatus");
+    if (typeSelect?.value === "teacherTip" && !$("#selectedTeacherInput")?.value) {
+      setFormStatus(status, "Выбери преподавателя из списка выше.", true);
+      $("#teacherPickerSearch")?.focus();
+      return;
+    }
     if (!form.reportValidity()) return;
     const payload = buildContributionPayload(form);
     state.lastContributionPayload = payload;
     contributionForLocalRender(payload);
     trackEvent("content_submission", { type: payload.type });
     const result = await postWebhook(CONFIG.CONTENT_WEBHOOK_URL || CONFIG.APPS_SCRIPT_URL, payload);
-    const status = $("#contributionStatus");
-    if (result.sent) setFormStatus(status, "Материал сохранён у тебя и отправлен на модерацию.");
-    else if (result.reason === "not_configured") setFormStatus(status, "Сохранено локально. Общая отправка не настроена — скопируй JSON и отправь администратору.");
-    else setFormStatus(status, "Сохранено локально, но webhook не ответил. Скопируй JSON и отправь администратору.", true);
+    if (result.sent) setFormStatus(status, "Отправлено в Telegram-бот на проверку! Статус обновится в списке справа.");
+    else if (result.reason === "not_configured") setFormStatus(status, "Сохранено локально.");
+    else setFormStatus(status, "Сохранено локально, но сервер сейчас не ответил. Попробуй чуть позже.", true);
     form.reset();
+    selectTeacherForTip("");
+    updateContributionFormFields();
     renderStatsSection();
   });
-  $("#copyContribution")?.addEventListener("click", async () => {
-    const payload = state.lastContributionPayload || (form.checkValidity() ? buildContributionPayload(form) : null);
-    if (!payload) {
-      setFormStatus($("#contributionStatus"), "Заполни обязательные поля, затем скопируй JSON.", true);
-      return;
-    }
-    await copyText(JSON.stringify(payload, null, 2), "JSON материала скопирован");
-    trackEvent("content_json_copy", { type: payload.type });
-  });
+  updateContributionFormFields();
   renderSubmissionHistory();
 }
 
 /* ------------------------------ Баг-репорты ------------------------------ */
-function getTechnicalContext(tabName = state.activeTab) {
-  return [
-    `Экран: ${window.innerWidth}×${window.innerHeight}`,
-    `Окно браузера: ${window.outerWidth}×${window.outerHeight}`,
-    `Текущий раздел: ${TAB_LABELS[tabName] || tabName}` ,
-    `Дата и время: ${new Date().toLocaleString("ru-RU")}`,
-    `Браузер: ${navigator.userAgent}`,
-    `Адрес страницы: ${window.location.href}`
-  ].join("\n");
-}
-
-function populateTechnicalContext() {
-  const context = $("#technicalContext");
-  if (context && !context.value.trim()) context.value = getTechnicalContext();
-}
-
 function openReport() {
-  const current = TAB_LABELS[state.activeTab] || "Не определён";
   openTab("support");
-  const select = $("#reportSection");
-  if (select) {
-    const option = Array.from(select.options).find((item) => item.textContent === current || item.value === current);
-    select.value = option ? option.value : "Не определён";
-  }
-  $("#technicalContext").value = getTechnicalContext(Object.keys(TAB_LABELS).find((key) => TAB_LABELS[key] === current) || current);
-  $("#bugReportForm [name='description']")?.focus({ preventScroll: true });
+  $("#bugReportForm [name='title']")?.focus({ preventScroll: true });
 }
 
 function buildBugPayload(form) {
   const data = new FormData(form);
   const now = new Date();
+  const title = String(data.get("title") || "").trim();
   return {
     id: `bug-${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`,
-    kind: String(data.get("kind")),
-    section: String(data.get("section")),
+    title,
+    kind: title,
+    section: "Сайт",
     description: String(data.get("description") || "").trim(),
     contact: String(data.get("contact") || "").trim(),
-    technicalContext: String(data.get("technicalContext") || "").trim(),
-    admin: `@${CONFIG.ADMIN_TG_USERNAME}`,
     createdAt: now.toISOString(),
     status: "new"
   };
@@ -834,10 +927,12 @@ function renderBugHistory() {
   const list = items.length
     ? items.map((item) => {
         const key = item.id || item.createdAt || "";
-        return `<div class="history-item history-item-row"><div><strong>${escapeHTML(item.kind)} · ${escapeHTML(item.section)}</strong><span>${new Date(item.createdAt).toLocaleString("ru-RU")}</span></div><button class="inline-delete-btn" type="button" data-delete-bug="${escapeHTML(key)}" title="Удалить обращение" aria-label="Удалить обращение">✕</button></div>`;
+        const info = getBugStatusInfo(item);
+        const title = item.title || item.kind || "Баг-репорт";
+        return `<div class="history-item history-item-row"><div><strong>${escapeHTML(title)}</strong><span><span class="status-badge ${info.cls}">${info.label}</span> · ${new Date(item.createdAt).toLocaleString("ru-RU")}</span></div><button class="inline-delete-btn" type="button" data-delete-bug="${escapeHTML(key)}" title="Удалить обращение" aria-label="Удалить обращение">✕</button></div>`;
       }).join("")
     : '<p class="muted small">Отправленных обращений пока нет.</p>';
-  root.innerHTML = `<div class="history-head"><h4>Локальная история · ${items.length}</h4>${clearBtn}</div>${list}`;
+  root.innerHTML = `<div class="history-head"><h4>Мои баг-репорты · ${items.length}</h4>${clearBtn}</div>${list}`;
 }
 
 function bindBugForm() {
@@ -852,32 +947,13 @@ function bindBugForm() {
     reports.unshift(payload);
     writeStorage(STORAGE.bugReports, reports.slice(0, 100));
     renderBugHistory();
-    trackEvent("bug_report_submission", { kind: payload.kind, section: payload.section });
+    trackEvent("bug_report_submission", { title: payload.title });
     const result = await postWebhook(CONFIG.BUG_WEBHOOK_URL || CONFIG.APPS_SCRIPT_URL, payload);
-    if (result.sent) setFormStatus($("#bugStatus"), "Баг-репорт сохранён и отправлен администрации.");
-    else if (result.reason === "not_configured") setFormStatus($("#bugStatus"), "Обращение сохранено локально. Webhook не настроен — скопируй текст и отправь администратору.");
-    else setFormStatus($("#bugStatus"), "Обращение сохранено локально, но сервер не ответил. Скопируй текст и отправь администратору.", true);
+    if (result.sent) setFormStatus($("#bugStatus"), "Баг-репорт отправлен разработчикам в Telegram-бот!");
+    else if (result.reason === "not_configured") setFormStatus($("#bugStatus"), "Обращение сохранено локально.");
+    else setFormStatus($("#bugStatus"), "Обращение сохранено локально, но сервер сейчас не ответил.", true);
     form.reset();
-    $("#technicalContext").value = getTechnicalContext();
     renderStatsSection();
-  });
-  $("#copyBugReport")?.addEventListener("click", async () => {
-    const payload = state.lastBugPayload || (form.checkValidity() ? buildBugPayload(form) : null);
-    if (!payload) {
-      setFormStatus($("#bugStatus"), "Заполни обязательные поля, затем скопируй баг-репорт.", true);
-      return;
-    }
-    const report = [
-      `Баг-репорт для ${CONFIG.SITE_TITLE}`,
-      `Тип: ${payload.kind}`,
-      `Раздел: ${payload.section}`,
-      `Описание: ${payload.description}`,
-      `Контакт: ${payload.contact || "не указан"}`,
-      `Технический контекст:\n${payload.technicalContext}`,
-      `Администратор: @${CONFIG.ADMIN_TG_USERNAME}`
-    ].join("\n\n");
-    await copyText(report, "Баг-репорт скопирован");
-    trackEvent("bug_report_copy", { section: payload.section });
   });
   renderBugHistory();
 }
@@ -1035,6 +1111,12 @@ async function loadGlobalLikes() {
         }
         if (payload && Array.isArray(payload.approved)) {
           REMOTE_APPROVED.splice(0, REMOTE_APPROVED.length, ...payload.approved);
+        }
+        if (payload && payload.submissionStatuses) {
+          Object.assign(REMOTE_SUBMISSION_STATUSES, payload.submissionStatuses);
+        }
+        if (payload && payload.bugStatuses) {
+          Object.assign(REMOTE_BUG_STATUSES, payload.bugStatuses);
         }
         if (payload && payload.likes) return;
       }
@@ -1280,6 +1362,7 @@ async function initApp() {
   populateTemplateSubjects();
   populateTeacherDepartments();
   populateGlossaryCategories();
+  renderTeacherPicker();
   bindLifehacks();
   bindTemplates();
   bindTeachers();

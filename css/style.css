@@ -1404,6 +1404,102 @@ img.card-illustration {
   margin-top: 4px;
 }
 
+/* Визуальный выбор преподавателя с фото в форме */
+.field-group {
+  margin-top: 14px;
+}
+.field-group[hidden] {
+  display: none !important;
+}
+.teacher-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  max-height: 290px;
+  overflow-y: auto;
+  margin-top: 10px;
+  padding: 4px;
+}
+.teacher-pick-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  text-align: left;
+  transition: border-color .15s ease, background .15s ease;
+}
+.teacher-pick-card:hover {
+  border-color: color-mix(in srgb, var(--navy) 45%, var(--line));
+}
+.teacher-pick-card.is-selected {
+  border-color: var(--navy);
+  background: var(--blue-soft);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--navy) 25%, transparent);
+}
+.teacher-pick-photo {
+  width: 44px;
+  height: 54px;
+  flex: 0 0 44px;
+  border-radius: 9px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 700;
+}
+.teacher-pick-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+  display: block;
+}
+.teacher-pick-info {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.teacher-pick-info strong {
+  font-size: 13px;
+  line-height: 1.25;
+}
+.teacher-pick-info small {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Статусы модерации и багов */
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.status-ok {
+  background: color-mix(in srgb, var(--green) 14%, transparent);
+  color: var(--green);
+}
+.status-bad {
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+  color: var(--red);
+}
+.status-wait {
+  background: var(--gold-soft);
+  color: #9a681c;
+}
+
 @media (max-width: 960px) {
   .hero { grid-template-columns: 1fr; min-height: 0; }
   .hero-copy { padding: 36px 28px; }
@@ -1432,5 +1528,6 @@ img.card-illustration {
   .teacher-head { gap: 14px; }
   .teacher-photo { width: 68px; height: 86px; flex: 0 0 68px; }
   .wishes-list { grid-template-columns: 1fr; }
+  .teacher-picker-grid { grid-template-columns: 1fr; }
   .stats-grid { grid-template-columns: 1fr; }
 }
