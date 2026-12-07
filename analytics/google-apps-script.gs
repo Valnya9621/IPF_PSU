@@ -1,14 +1,21 @@
 /**
- * Google Apps Script для сбора статистики лайков, событий, предложенных материалов и баг-репортов
- * сайта «Навигатор первокурсника ИПФ ПГНИУ».
+ * Google Apps Script для сайта «Навигатор первокурсника ИПФ ПГНИУ»:
+ * 1) Собирает общие лайки (лист Likes), статистику посещений (Events),
+ *    предложенные лайфхаки/цитаты/места (Submissions) и баг-репорты (BugReports).
+ * 2) Работает как Telegram-бот для админов: отправляет новые лайфхаки и баги
+ *    в Telegram с кнопками «✅ Одобрить», «❌ Отклонить», «✅ Исправлено».
  *
- * Инструкция по подключению и модерации — в файле ANALYTICS_GUIDE.md.
+ * Подробная инструкция по созданию и запуску бота — в файле TELEGRAM_BOT_GUIDE.md.
  */
 
-// Необязательно: уведомления о баг-репортах сразу на почту или в Telegram-бот
-const BUG_NOTIFY_EMAIL = "";      // например, "your@gmail.com"
-const TELEGRAM_BOT_TOKEN = "";    // токен от @BotFather (если хотите получать баги в Telegram)
-const TELEGRAM_CHAT_ID = "";      // ваш Telegram ID (можно узнать у @userinfobot)
+// ==================== НАСТРОЙКИ (заполни перед развёртыванием) ====================
+const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxDDx_N-Dn8ZCZlKyDYXrV3daW5lfJcoVlBQO186rvFYLQFER4PgguJtCcbznTsOX_Z/exec";
+
+const TELEGRAM_BOT_TOKEN = "";      // Токен бота от @BotFather, например: "1234567890:AAF..."
+const TELEGRAM_ADMIN_CHAT_ID = "";  // ID личного чата или группы админов (узнать командой /id у бота)
+const TELEGRAM_BUGS_CHAT_ID = "";   // Необязательно: отдельный чат/группа только для баг-репортов (если пусто — идут в ADMIN_CHAT_ID)
+const BUG_NOTIFY_EMAIL = "";        // Необязательно: email для дублирования баг-репортов
+// ==================================================================================
 
 const SHEETS = {
   LIKES: "Likes",
@@ -19,6 +26,15 @@ const SHEETS = {
 };
 
 const APPROVED_STATUSES = ["approved", "published", "одобрено", "да", "ok"];
+
+const TYPE_LABELS = {
+  lifehack: "Лайфхак",
+  teacherTip: "Совет по преподавателю",
+  quote: "Цитата дня",
+  spot: "Место / блюдо",
+  glossary: "Термин в словарик",
+  template: "Шаблон / пожелание"
+};
 
 function getOrCreateSheet(ss, name, headers) {
   let sheet = ss.getSheetByName(name);
@@ -49,6 +65,8 @@ function setupSpreadsheet() {
     ]);
   }
 }
+
+/* ==================== ЧТЕНИЕ ДЛЯ САЙТА ==================== */
 
 function readLikesMap(ss) {
   const sheet = ss.getSheetByName(SHEETS.LIKES);
@@ -83,31 +101,6 @@ function readApprovedSubmissions(ss) {
   return approved;
 }
 
-function notifyBug(data) {
-  const text = [
-    "🐞 Новый баг-репорт (ИПФ ПГНИУ)",
-    "Тип: " + (data.kind || ""),
-    "Раздел: " + (data.section || ""),
-    "Описание: " + (data.description || ""),
-    "Контакт: " + (data.contact || "не указан")
-  ].join("\n");
-
-  if (BUG_NOTIFY_EMAIL) {
-    try {
-      MailApp.sendEmail(BUG_NOTIFY_EMAIL, "[ИПФ ПГНИУ] Баг-репорт: " + (data.section || ""), text);
-    } catch (err) {}
-  }
-  if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
-    try {
-      UrlFetchApp.fetch("https://api.telegram.org/bot" + TELEGRAM_BOT_TOKEN + "/sendMessage", {
-        method: "post",
-        contentType: "application/json",
-        payload: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text: text })
-      });
-    } catch (err) {}
-  }
-}
-
 function jsonResponse(payload) {
   return ContentService
     .createTextOutput(JSON.stringify(payload))
@@ -131,8 +124,263 @@ function doGet(e) {
     return jsonResponse({ ok: true, likes: readLikesMap(ss) });
   }
 
-  return jsonResponse({ ok: true, message: "IPF Analytics endpoint active" });
+  return jsonResponse({ ok: true, message: "IPF Analytics & Telegram Bot endpoint active" });
 }
+
+/* ==================== TELEGRAM API HELPERS ==================== */
+
+function escapeTgHtml(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function tgApi(method, payload) {
+  if (!TELEGRAM_BOT_TOKEN) return null;
+  try {
+    const res = UrlFetchApp.fetch("https://api.telegram.org/bot" + TELEGRAM_BOT_TOKEN + "/" + method, {
+      method: "post",
+      contentType: "application/json",
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true
+    });
+    return JSON.parse(res.getContentText());
+  } catch (err) {
+    console.error("Telegram API error (" + method + "):", err);
+    return null;
+  }
+}
+
+/**
+ * Запусти эту функцию ОДИН РАЗ вручную в редакторе Apps Script (кнопка «Выполнить»),
+ * чтобы привязать Telegram-бота к твоему скрипту.
+ */
+function setTelegramWebhook() {
+  if (!TELEGRAM_BOT_TOKEN) {
+    throw new Error("Сначала вставь токен от @BotFather в TELEGRAM_BOT_TOKEN!");
+  }
+  const url = "https://api.telegram.org/bot" + TELEGRAM_BOT_TOKEN + "/setWebhook?url=" + encodeURIComponent(WEB_APP_URL);
+  const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+  Logger.log(res.getContentText());
+}
+
+/**
+ * Отвязывает webhook (если понадобится).
+ */
+function deleteTelegramWebhook() {
+  if (!TELEGRAM_BOT_TOKEN) return;
+  const res = UrlFetchApp.fetch("https://api.telegram.org/bot" + TELEGRAM_BOT_TOKEN + "/deleteWebhook", { muteHttpExceptions: true });
+  Logger.log(res.getContentText());
+}
+
+function isAllowedAdminChat(chatId) {
+  const id = String(chatId || "").trim();
+  const allowed = [String(TELEGRAM_ADMIN_CHAT_ID || "").trim(), String(TELEGRAM_BUGS_CHAT_ID || "").trim()].filter(Boolean);
+  return allowed.indexOf(id) !== -1;
+}
+
+/* ==================== УВЕДОМЛЕНИЯ С САЙТА В TELEGRAM ==================== */
+
+function notifySubmission(data) {
+  if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_ADMIN_CHAT_ID) return;
+  const typeLabel = TYPE_LABELS[data.type] || data.type || "Материал";
+  const lines = [
+    "📝 <b>Новый материал на проверку</b>",
+    "<b>Тип:</b> " + escapeTgHtml(typeLabel),
+    "<b>Заголовок:</b> " + escapeTgHtml(data.title || ""),
+    data.category ? "<b>Категория:</b> " + escapeTgHtml(data.category) : "",
+    data.related ? "<b>Преподаватель / предмет:</b> " + escapeTgHtml(data.related) : "",
+    "<b>Текст:</b>\n" + escapeTgHtml(String(data.content || "").slice(0, 1800)),
+    data.price ? "<b>Цена:</b> " + escapeTgHtml(data.price) + " ₽" : "",
+    data.contact ? "<b>Контакт:</b> " + escapeTgHtml(data.contact) : ""
+  ].filter(Boolean);
+
+  tgApi("sendMessage", {
+    chat_id: TELEGRAM_ADMIN_CHAT_ID,
+    text: lines.join("\n"),
+    parse_mode: "HTML",
+    reply_markup: {
+      inline_keyboard: [[
+        { text: "✅ Одобрить", callback_data: "approve:" + data.id },
+        { text: "❌ Отклонить", callback_data: "reject:" + data.id }
+      ]]
+    }
+  });
+}
+
+function notifyBug(data) {
+  const targetChat = TELEGRAM_BUGS_CHAT_ID || TELEGRAM_ADMIN_CHAT_ID;
+  const plainText = [
+    "🐞 Новый баг-репорт (ИПФ ПГНИУ)",
+    "Тип: " + (data.kind || ""),
+    "Раздел: " + (data.section || ""),
+    "Описание: " + (data.description || ""),
+    "Контакт: " + (data.contact || "не указан")
+  ].join("\n");
+
+  if (BUG_NOTIFY_EMAIL) {
+    try {
+      MailApp.sendEmail(BUG_NOTIFY_EMAIL, "[ИПФ ПГНИУ] Баг-репорт: " + (data.section || ""), plainText);
+    } catch (err) {}
+  }
+
+  if (!TELEGRAM_BOT_TOKEN || !targetChat) return;
+
+  const htmlLines = [
+    "🐞 <b>Новый баг-репорт</b>",
+    "<b>Тип:</b> " + escapeTgHtml(data.kind || ""),
+    "<b>Раздел:</b> " + escapeTgHtml(data.section || ""),
+    "<b>Описание:</b>\n" + escapeTgHtml(String(data.description || "").slice(0, 1800)),
+    "<b>Контакт:</b> " + escapeTgHtml(data.contact || "не указан")
+  ];
+
+  tgApi("sendMessage", {
+    chat_id: targetChat,
+    text: htmlLines.join("\n"),
+    parse_mode: "HTML",
+    reply_markup: {
+      inline_keyboard: [[
+        { text: "✅ Исправлено", callback_data: "bug_done:" + data.id }
+      ]]
+    }
+  });
+}
+
+/* ==================== ОБРАБОТКА КОМАНД И КНОПОК В TELEGRAM ==================== */
+
+function updateRowStatusById(ss, sheetName, idColIndex, statusColIndex, targetId, newStatus) {
+  const sheet = ss.getSheetByName(sheetName);
+  if (!sheet) return false;
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][idColIndex] || "").trim() === String(targetId || "").trim()) {
+      sheet.getRange(i + 1, statusColIndex + 1).setValue(newStatus);
+      return true;
+    }
+  }
+  return false;
+}
+
+function handleTelegramCallback(cb, ss) {
+  const chatId = cb && cb.message && cb.message.chat && cb.message.chat.id;
+  if (!isAllowedAdminChat(chatId)) {
+    tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: "Нет прав администратора для этого чата.", show_alert: true });
+    return;
+  }
+
+  const rawData = String(cb.data || "");
+  const sep = rawData.indexOf(":");
+  if (sep === -1) return;
+  const action = rawData.slice(0, sep);
+  const targetId = rawData.slice(sep + 1);
+  const adminName = (cb.from && cb.from.username) ? ("@" + cb.from.username) : ((cb.from && cb.from.first_name) || "админ");
+
+  let statusTag = "";
+  let popupText = "";
+
+  if (action === "approve") {
+    const ok = updateRowStatusById(ss, SHEETS.SUBMISSIONS, 0, 9, targetId, "approved");
+    statusTag = ok ? "✅ <b>ОДОБРЕНО</b>" : "⚠️ Запись не найдена в таблице";
+    popupText = ok ? "Одобрено и опубликовано на сайте!" : "Запись не найдена";
+  } else if (action === "reject") {
+    const ok = updateRowStatusById(ss, SHEETS.SUBMISSIONS, 0, 9, targetId, "rejected");
+    statusTag = ok ? "❌ <b>ОТКЛОНЕНО</b>" : "⚠️ Запись не найдена в таблице";
+    popupText = ok ? "Материал отклонён" : "Запись не найдена";
+  } else if (action === "bug_done") {
+    const ok = updateRowStatusById(ss, SHEETS.BUGS, 0, 7, targetId, "resolved");
+    statusTag = ok ? "✅ <b>ИСПРАВЛЕНО</b>" : "⚠️ Баг не найден в таблице";
+    popupText = ok ? "Отмечено как исправленное" : "Запись не найдена";
+  }
+
+  tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: popupText, show_alert: false });
+
+  if (cb.message && statusTag) {
+    const originalText = escapeTgHtml(cb.message.text || "");
+    tgApi("editMessageText", {
+      chat_id: chatId,
+      message_id: cb.message.message_id,
+      text: originalText + "\n\n" + statusTag + " (" + escapeTgHtml(adminName) + ")",
+      parse_mode: "HTML",
+      reply_markup: { inline_keyboard: [] }
+    });
+  }
+}
+
+function buildTelegramStats(ss) {
+  const likesRows = ss.getSheetByName(SHEETS.LIKES).getDataRange().getValues();
+  let totalLikes = 0;
+  for (let i = 1; i < likesRows.length; i++) totalLikes += Math.max(0, Number(likesRows[i][1] || 0));
+
+  const eventsCount = Math.max(0, ss.getSheetByName(SHEETS.EVENTS).getLastRow() - 1);
+
+  const subRows = ss.getSheetByName(SHEETS.SUBMISSIONS).getDataRange().getValues();
+  let subPending = 0, subApproved = 0;
+  for (let i = 1; i < subRows.length; i++) {
+    const st = String(subRows[i][9] || "").trim().toLowerCase();
+    if (APPROVED_STATUSES.indexOf(st) !== -1) subApproved++;
+    else if (st === "pending" || st === "") subPending++;
+  }
+
+  const bugRows = ss.getSheetByName(SHEETS.BUGS).getDataRange().getValues();
+  let bugNew = 0, bugResolved = 0;
+  for (let i = 1; i < bugRows.length; i++) {
+    const st = String(bugRows[i][7] || "").trim().toLowerCase();
+    if (st === "resolved") bugResolved++;
+    else bugNew++;
+  }
+
+  return [
+    "📊 <b>Статистика сайта ИПФ ПГНИУ</b>",
+    "❤️ Всего лайков: <b>" + totalLikes + "</b>",
+    "👀 Событий (переходы/скачивания): <b>" + eventsCount + "</b>",
+    "📝 Материалы: <b>" + subApproved + "</b> одобрено, <b>" + subPending + "</b> на проверке",
+    "🐞 Баг-репорты: <b>" + bugNew + "</b> открытых, <b>" + bugResolved + "</b> исправлено"
+  ].join("\n");
+}
+
+function handleTelegramMessage(msg, ss) {
+  const chatId = msg && msg.chat && msg.chat.id;
+  const text = String((msg && msg.text) || "").trim();
+  if (!chatId || !text) return;
+
+  if (text.indexOf("/start") === 0 || text.indexOf("/id") === 0) {
+    tgApi("sendMessage", {
+      chat_id: chatId,
+      text: "👋 Бот модерации «Навигатор первокурсника ИПФ ПГНИУ».\n\nВаш <b>Chat ID</b>: <code>" + escapeTgHtml(String(chatId)) + "</code>\n\nСкопируй это число в <code>TELEGRAM_ADMIN_CHAT_ID</code> (или <code>TELEGRAM_BUGS_CHAT_ID</code>) в Apps Script.\nКоманды для админов: /stats, /pending",
+      parse_mode: "HTML"
+    });
+    return;
+  }
+
+  if (!isAllowedAdminChat(chatId)) return;
+
+  if (text.indexOf("/stats") === 0) {
+    tgApi("sendMessage", { chat_id: chatId, text: buildTelegramStats(ss), parse_mode: "HTML" });
+    return;
+  }
+
+  if (text.indexOf("/pending") === 0) {
+    const rows = ss.getSheetByName(SHEETS.SUBMISSIONS).getDataRange().getValues();
+    let sent = 0;
+    for (let i = rows.length - 1; i >= 1 && sent < 5; i--) {
+      const r = rows[i];
+      const st = String(r[9] || "").trim().toLowerCase();
+      if (st === "pending" || st === "") {
+        notifySubmission({
+          id: r[0], type: r[1], title: r[2], category: r[3],
+          related: r[4], content: r[5], price: r[6], contact: r[7]
+        });
+        sent++;
+      }
+    }
+    if (!sent) {
+      tgApi("sendMessage", { chat_id: chatId, text: "✅ Новых материалов на проверке нет." });
+    }
+  }
+}
+
+/* ==================== ТОЧКА ВХОДА POST (САЙТ + TELEGRAM) ==================== */
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
@@ -144,6 +392,17 @@ function doPost(e) {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const now = new Date().toISOString();
 
+    // 1. Входящие обновления от Telegram (кнопки и команды админов)
+    if (data.callback_query) {
+      handleTelegramCallback(data.callback_query, ss);
+      return jsonResponse({ ok: true });
+    }
+    if (data.message) {
+      handleTelegramMessage(data.message, ss);
+      return jsonResponse({ ok: true });
+    }
+
+    // 2. Лайки с сайта
     if (data.action === "like" && data.key) {
       const sheet = ss.getSheetByName(SHEETS.LIKES);
       const rows = sheet.getDataRange().getValues();
@@ -167,6 +426,7 @@ function doPost(e) {
       return jsonResponse({ ok: true, key, count: nextCount });
     }
 
+    // 3. События аналитики
     if (data.action === "event" || data.event) {
       const sheet = ss.getSheetByName(SHEETS.EVENTS);
       const params = data.params || {};
@@ -181,6 +441,7 @@ function doPost(e) {
       return jsonResponse({ ok: true });
     }
 
+    // 4. Предложенные лайфхаки / цитаты / места / термины -> Таблица + кнопка в Telegram
     if (data.type && data.title && data.content) {
       const sheet = ss.getSheetByName(SHEETS.SUBMISSIONS);
       sheet.appendRow([
@@ -195,9 +456,11 @@ function doPost(e) {
         data.createdAt || now,
         data.status || "pending"
       ]);
+      notifySubmission(data);
       return jsonResponse({ ok: true });
     }
 
+    // 5. Баг-репорты -> Таблица + сообщение в Telegram
     if (data.kind && data.description) {
       const sheet = ss.getSheetByName(SHEETS.BUGS);
       sheet.appendRow([
@@ -215,6 +478,9 @@ function doPost(e) {
     }
 
     return jsonResponse({ ok: false, error: "Unknown payload" });
+  } catch (err) {
+    console.error("doPost error:", err);
+    return jsonResponse({ ok: false, error: String(err) });
   } finally {
     lock.releaseLock();
   }
