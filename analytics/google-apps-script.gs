@@ -166,6 +166,17 @@ function setTelegramWebhook() {
 }
 
 /**
+ * Проверяет текущий привязанный URL и возможные ошибки Telegram webhook.
+ */
+function checkTelegramWebhook() {
+  if (!TELEGRAM_BOT_TOKEN) {
+    throw new Error("Сначала вставь токен от @BotFather в TELEGRAM_BOT_TOKEN!");
+  }
+  const res = UrlFetchApp.fetch("https://api.telegram.org/bot" + TELEGRAM_BOT_TOKEN + "/getWebhookInfo", { muteHttpExceptions: true });
+  Logger.log(res.getContentText());
+}
+
+/**
  * Отвязывает webhook (если понадобится).
  */
 function deleteTelegramWebhook() {
@@ -174,16 +185,24 @@ function deleteTelegramWebhook() {
   Logger.log(res.getContentText());
 }
 
+function getChatIdList(rawValue) {
+  return String(rawValue || "")
+    .split(/[,\s]+/)
+    .map(function(s) { return s.trim(); })
+    .filter(Boolean);
+}
+
 function isAllowedAdminChat(chatId) {
   const id = String(chatId || "").trim();
-  const allowed = [String(TELEGRAM_ADMIN_CHAT_ID || "").trim(), String(TELEGRAM_BUGS_CHAT_ID || "").trim()].filter(Boolean);
+  const allowed = getChatIdList(TELEGRAM_ADMIN_CHAT_ID).concat(getChatIdList(TELEGRAM_BUGS_CHAT_ID));
   return allowed.indexOf(id) !== -1;
 }
 
 /* ==================== УВЕДОМЛЕНИЯ С САЙТА В TELEGRAM ==================== */
 
-function notifySubmission(data) {
-  if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_ADMIN_CHAT_ID) return;
+function notifySubmission(data, targetChatOverride) {
+  const targets = targetChatOverride ? [String(targetChatOverride)] : getChatIdList(TELEGRAM_ADMIN_CHAT_ID);
+  if (!TELEGRAM_BOT_TOKEN || !targets.length) return;
   const typeLabel = TYPE_LABELS[data.type] || data.type || "Материал";
   const lines = [
     "📝 <b>Новый материал на проверку</b>",
@@ -196,21 +215,24 @@ function notifySubmission(data) {
     data.contact ? "<b>Контакт:</b> " + escapeTgHtml(data.contact) : ""
   ].filter(Boolean);
 
-  tgApi("sendMessage", {
-    chat_id: TELEGRAM_ADMIN_CHAT_ID,
-    text: lines.join("\n"),
-    parse_mode: "HTML",
-    reply_markup: {
-      inline_keyboard: [[
-        { text: "✅ Одобрить", callback_data: "approve:" + data.id },
-        { text: "❌ Отклонить", callback_data: "reject:" + data.id }
-      ]]
-    }
+  targets.forEach(function(chatId) {
+    tgApi("sendMessage", {
+      chat_id: chatId,
+      text: lines.join("\n"),
+      parse_mode: "HTML",
+      reply_markup: {
+        inline_keyboard: [[
+          { text: "✅ Одобрить", callback_data: "approve:" + data.id },
+          { text: "❌ Отклонить", callback_data: "reject:" + data.id }
+        ]]
+      }
+    });
   });
 }
 
 function notifyBug(data) {
-  const targetChat = TELEGRAM_BUGS_CHAT_ID || TELEGRAM_ADMIN_CHAT_ID;
+  const targets = getChatIdList(TELEGRAM_BUGS_CHAT_ID);
+  const finalTargets = targets.length ? targets : getChatIdList(TELEGRAM_ADMIN_CHAT_ID);
   const plainText = [
     "🐞 Новый баг-репорт (ИПФ ПГНИУ)",
     "Тип: " + (data.kind || ""),
@@ -225,7 +247,7 @@ function notifyBug(data) {
     } catch (err) {}
   }
 
-  if (!TELEGRAM_BOT_TOKEN || !targetChat) return;
+  if (!TELEGRAM_BOT_TOKEN || !finalTargets.length) return;
 
   const htmlLines = [
     "🐞 <b>Новый баг-репорт</b>",
@@ -235,15 +257,17 @@ function notifyBug(data) {
     "<b>Контакт:</b> " + escapeTgHtml(data.contact || "не указан")
   ];
 
-  tgApi("sendMessage", {
-    chat_id: targetChat,
-    text: htmlLines.join("\n"),
-    parse_mode: "HTML",
-    reply_markup: {
-      inline_keyboard: [[
-        { text: "✅ Исправлено", callback_data: "bug_done:" + data.id }
-      ]]
-    }
+  finalTargets.forEach(function(chatId) {
+    tgApi("sendMessage", {
+      chat_id: chatId,
+      text: htmlLines.join("\n"),
+      parse_mode: "HTML",
+      reply_markup: {
+        inline_keyboard: [[
+          { text: "✅ Исправлено", callback_data: "bug_done:" + data.id }
+        ]]
+      }
+    });
   });
 }
 
@@ -342,9 +366,10 @@ function buildTelegramStats(ss) {
 function handleTelegramMessage(msg, ss) {
   const chatId = msg && msg.chat && msg.chat.id;
   const text = String((msg && msg.text) || "").trim();
-  if (!chatId || !text) return;
+  const cmd = text.toLowerCase();
+  if (!chatId || !cmd) return;
 
-  if (text.indexOf("/start") === 0 || text.indexOf("/id") === 0) {
+  if (cmd.indexOf("/start") === 0 || cmd.indexOf("/id") === 0) {
     tgApi("sendMessage", {
       chat_id: chatId,
       text: "👋 Бот модерации «Навигатор первокурсника ИПФ ПГНИУ».\n\nВаш <b>Chat ID</b>: <code>" + escapeTgHtml(String(chatId)) + "</code>\n\nСкопируй это число в <code>TELEGRAM_ADMIN_CHAT_ID</code> (или <code>TELEGRAM_BUGS_CHAT_ID</code>) в Apps Script.\nКоманды для админов: /stats, /pending",
@@ -353,15 +378,27 @@ function handleTelegramMessage(msg, ss) {
     return;
   }
 
-  if (!isAllowedAdminChat(chatId)) return;
-
-  if (text.indexOf("/stats") === 0) {
-    tgApi("sendMessage", { chat_id: chatId, text: buildTelegramStats(ss), parse_mode: "HTML" });
+  const isAdminCmd = cmd.indexOf("/stats") === 0 || cmd.indexOf("/pending") === 0;
+  if (!isAllowedAdminChat(chatId)) {
+    if (isAdminCmd) {
+      tgApi("sendMessage", {
+        chat_id: chatId,
+        text: "⛔ Чат <code>" + escapeTgHtml(String(chatId)) + "</code> не прописан в <code>TELEGRAM_ADMIN_CHAT_ID</code> в Apps Script (или после правки кода забыли нажать «Новая версия» при развёртывании).",
+        parse_mode: "HTML"
+      });
+    }
     return;
   }
 
-  if (text.indexOf("/pending") === 0) {
-    const rows = ss.getSheetByName(SHEETS.SUBMISSIONS).getDataRange().getValues();
+  const book = ss || SpreadsheetApp.getActiveSpreadsheet();
+
+  if (cmd.indexOf("/stats") === 0) {
+    tgApi("sendMessage", { chat_id: chatId, text: buildTelegramStats(book), parse_mode: "HTML" });
+    return;
+  }
+
+  if (cmd.indexOf("/pending") === 0) {
+    const rows = book.getSheetByName(SHEETS.SUBMISSIONS).getDataRange().getValues();
     let sent = 0;
     for (let i = rows.length - 1; i >= 1 && sent < 5; i--) {
       const r = rows[i];
@@ -370,7 +407,7 @@ function handleTelegramMessage(msg, ss) {
         notifySubmission({
           id: r[0], type: r[1], title: r[2], category: r[3],
           related: r[4], content: r[5], price: r[6], contact: r[7]
-        });
+        }, chatId);
         sent++;
       }
     }
