@@ -318,7 +318,7 @@ function renderLifehacks() {
       <div class="card-topline"><span class="card-category">${escapeHTML(item.category || "От студентов")}</span>${addPendingBadge(item.isPending)}</div>
       <h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.content)}</p>
       <div class="card-meta">${escapeHTML(item.author || "Студенческая подборка")}${item.createdAt ? ` · ${escapeHTML(item.createdAt)}` : ""}</div>
-      <div class="card-actions"><button class="reaction-button ${liked ? "is-liked" : ""}" data-like="lifehack" data-id="${escapeHTML(item.id)}" aria-pressed="${liked}">♡ Полезно <b>${count}</b></button><span class="muted">${item.isPending ? "Ваша запись" : "Совет"}</span></div>
+      <div class="card-actions"><button class="reaction-button ${liked ? "is-liked" : ""}" data-like="lifehack" data-id="${escapeHTML(item.id)}" aria-pressed="${liked}">♡ Полезно <b>${count}</b></button>${item.isPending ? `<button class="mini-button danger-mini" type="button" data-delete-submission="${escapeHTML(item.id || item.createdAt || "")}">Удалить</button>` : `<span class="muted">Совет</span>`}</div>
     </article>`;
   }).join("") : '<div class="empty-state"><strong>Пока ничего не найдено</strong>Попробуй изменить запрос или фильтр.</div>';
 }
@@ -367,7 +367,7 @@ function renderTemplates() {
       <div class="card-link-row">${file ? `<a class="mini-button primary-mini" href="${escapeHTML(file)}" download data-download-template="${escapeHTML(item.id)}">Скачать файл ↓</a>` : `<span class="mini-button">Файл не указан</span>`}<button class="mini-button" type="button" data-copy-checklist="${escapeHTML(item.id)}">Скопировать чек-лист</button></div>
     </article>`;
   }).join("");
-  const pendingCards = pendingTemplates.filter((item) => `${item.title} ${item.content} ${item.related}`.toLowerCase().includes(search)).map((item) => `<article class="content-card"><div class="card-topline"><span class="card-category">Предложение студента</span><span class="moderation-label">На модерации</span></div><h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.content)}</p><div class="card-meta">${escapeHTML(item.related || "Шаблон / пожелание")}</div></article>`).join("");
+  const pendingCards = pendingTemplates.filter((item) => `${item.title} ${item.content} ${item.related}`.toLowerCase().includes(search)).map((item) => `<article class="content-card"><div class="card-topline"><span class="card-category">Предложение студента</span><span class="moderation-label">На модерации</span></div><h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.content)}</p><div class="card-meta">${escapeHTML(item.related || "Шаблон / пожелание")}</div><div class="card-actions"><span class="muted">Ваша запись</span><button class="mini-button danger-mini" type="button" data-delete-submission="${escapeHTML(item.id || "")}">Удалить</button></div></article>`).join("");
   grid.innerHTML = templateCards + pendingCards || '<div class="empty-state"><strong>Подходящих шаблонов нет</strong>Попробуй другой тип работы или поисковый запрос.</div>';
 }
 
@@ -407,7 +407,8 @@ function allTeachers() {
   const tips = readStorage(STORAGE.teacherTips, []);
   return (DATA.teachers || []).filter((teacher) => !teacher._template && teacher.fullName).map((teacher) => ({
     ...teacher,
-    lifehacks: [...(teacher.lifehacks || []), ...tips.filter((tip) => tip.related === teacher.fullName).map((tip) => tip.content)]
+    lifehacks: teacher.lifehacks || [],
+    userTips: tips.filter((tip) => tip.related === teacher.fullName)
   }));
 }
 
@@ -432,7 +433,10 @@ function renderTeachers() {
     const image = safeURL(teacher.photo);
     const initials = teacher.fullName.split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("");
     const subjects = (teacher.subjects || []).map(escapeHTML).join(", ") || "Дисциплины пока не добавлены.";
-    const tips = (teacher.lifehacks || []).length ? `<div class="teacher-tips"><strong>Лайфхаки для студентов</strong><ul>${teacher.lifehacks.map((tip) => `<li>${escapeHTML(tip)}</li>`).join("")}</ul></div>` : "";
+    const builtInTips = (teacher.lifehacks || []).map((tip) => `<li>${escapeHTML(tip)}</li>`);
+    const userTipsHtml = (teacher.userTips || []).map((tip) => `<li class="teacher-tip-user"><span>${escapeHTML(tip.content)}</span><button class="inline-delete-btn" type="button" data-delete-submission="${escapeHTML(tip.id || tip.createdAt || "")}" title="Удалить этот совет" aria-label="Удалить этот совет">✕</button></li>`);
+    const allTipItems = [...builtInTips, ...userTipsHtml];
+    const tips = allTipItems.length ? `<div class="teacher-tips"><strong>Лайфхаки для студентов</strong><ul>${allTipItems.join("")}</ul></div>` : "";
     return `<article class="content-card">
       <div class="teacher-head">
         <div class="teacher-photo">${image ? `<img src="${escapeHTML(image)}" alt="Фото: ${escapeHTML(teacher.fullName)}" loading="lazy" onerror="this.parentElement.textContent='${escapeHTML(initials)}'">` : escapeHTML(initials)}</div>
@@ -446,7 +450,7 @@ function renderTeachers() {
       <div class="card-link-row"><button class="mini-button primary-mini" data-teacher-tip="${escapeHTML(teacher.fullName)}">Добавить лайфхак</button></div>
     </article>`;
   }).join("");
-  const tipCards = pendingTips.map((tip) => `<article class="content-card"><div class="card-topline"><span class="card-category">Лайфхак по преподавателю</span><span class="moderation-label">На модерации</span></div><h3>${escapeHTML(tip.title)}</h3><p><strong>К кому относится:</strong> ${escapeHTML(tip.related || "Не указано")}</p><p>${escapeHTML(tip.content)}</p></article>`).join("");
+  const tipCards = pendingTips.map((tip) => `<article class="content-card"><div class="card-topline"><span class="card-category">Лайфхак по преподавателю</span><span class="moderation-label">На модерации</span></div><h3>${escapeHTML(tip.title)}</h3><p><strong>К кому относится:</strong> ${escapeHTML(tip.related || "Не указано")}</p><p>${escapeHTML(tip.content)}</p><div class="card-actions"><span class="muted">Ваша запись</span><button class="mini-button danger-mini" type="button" data-delete-submission="${escapeHTML(tip.id || "")}">Удалить</button></div></article>`).join("");
   grid.innerHTML = teacherCards + tipCards || '<div class="empty-state"><strong>Проверенные карточки пока не добавлены</strong>Шаблоны кафедр не отображаются как реальные преподаватели. Добавьте подтверждённые ФИО, дисциплины и ссылки в data/teachers.json или запустите parse_teachers.py.</div>';
 }
 
@@ -515,7 +519,7 @@ function renderQuotes() {
     const fire = Boolean(likes[`quote-fire:${item.id}`]);
     const heartCount = getLikeCount(`quote-heart:${item.id}`, 0, heart);
     const fireCount = getLikeCount(`quote-fire:${item.id}`, 0, fire);
-    return `<article class="content-card quote-card"><div class="card-topline"><span class="card-category">${escapeHTML(item.sourceType === "teacher" ? "От преподавателя" : item.sourceType === "student" ? "От студента" : "Пример заполнения")}</span>${addPendingBadge(item.isPending)}</div><blockquote>“${escapeHTML(item.quote)}”</blockquote><div class="card-meta">${escapeHTML(item.attribution || "Без подписи")} · ${escapeHTML(item.date)}</div><div class="card-actions"><button class="reaction-button ${heart ? "is-liked" : ""}" data-like="quote-heart" data-id="${escapeHTML(item.id)}" aria-pressed="${heart}">❤️ <b>${heartCount}</b></button><button class="reaction-button ${fire ? "is-liked" : ""}" data-like="quote-fire" data-id="${escapeHTML(item.id)}" aria-pressed="${fire}">🔥 <b>${fireCount}</b></button></div></article>`;
+    return `<article class="content-card quote-card"><div class="card-topline"><span class="card-category">${escapeHTML(item.sourceType === "teacher" ? "От преподавателя" : item.sourceType === "student" ? "От студента" : "Пример заполнения")}</span>${addPendingBadge(item.isPending)}</div><blockquote>“${escapeHTML(item.quote)}”</blockquote><div class="card-meta">${escapeHTML(item.attribution || "Без подписи")} · ${escapeHTML(item.date)}</div><div class="card-actions"><button class="reaction-button ${heart ? "is-liked" : ""}" data-like="quote-heart" data-id="${escapeHTML(item.id)}" aria-pressed="${heart}">❤️ <b>${heartCount}</b></button><button class="reaction-button ${fire ? "is-liked" : ""}" data-like="quote-fire" data-id="${escapeHTML(item.id)}" aria-pressed="${fire}">🔥 <b>${fireCount}</b></button>${item.isPending ? `<button class="mini-button danger-mini" type="button" data-delete-submission="${escapeHTML(item.id || "")}">Удалить</button>` : ""}</div></article>`;
   }).join("") : '<div class="empty-state"><strong>В этой категории пока пусто</strong>Предложи первую запись.</div>';
 }
 
@@ -553,7 +557,7 @@ function renderSpots() {
     const media = image
       ? `<img class="card-illustration" src="${escapeHTML(image)}" alt="${escapeHTML(item.name)}" loading="lazy" onerror="this.remove()">`
       : `<div class="card-illustration" aria-hidden="true">${item.kind === "Кофейня" ? "☕" : item.kind === "Столовая" ? "♨" : "🥪"}</div>`;
-    return `<article class="content-card">${media}<div class="card-topline"><span class="card-category">${escapeHTML(item.kind || "Место")}</span>${status}</div><h3>${escapeHTML(item.name)}</h3><p>${escapeHTML(item.description)}</p><div class="card-meta"><strong>${priceLabel}</strong>${item.budget === true ? " · Бюджетно" : ""}</div></article>`;
+    return `<article class="content-card">${media}<div class="card-topline"><span class="card-category">${escapeHTML(item.kind || "Место")}</span>${status}</div><h3>${escapeHTML(item.name)}</h3><p>${escapeHTML(item.description)}</p><div class="card-meta"><strong>${priceLabel}</strong>${item.budget === true ? " · Бюджетно" : ""}</div>${item.isPending ? `<div class="card-actions"><span class="muted">Ваша запись</span><button class="mini-button danger-mini" type="button" data-delete-submission="${escapeHTML(item.id || "")}">Удалить</button></div>` : ""}</article>`;
   }).join("") : '<div class="empty-state"><strong>Бюджетные варианты ещё не добавлены</strong>Сними фильтр или предложи проверенное место.</div>';
   const wishes = allSpots().flatMap((item) => (item.wishes || []).map((wish) => ({ name: item.name, wish })));
   $("#spotWishes").innerHTML = wishes.length ? wishes.map((entry) => `<div class="wish-item"><strong>${escapeHTML(entry.name)}</strong>${escapeHTML(entry.wish)}</div>`).join("") : '<div class="empty-state">Пожеланий пока нет.</div>';
@@ -578,7 +582,7 @@ function renderGlossary() {
   const items = [...(DATA.glossary || []), ...pendingGlossary].filter((item) => {
     return (category === "all" || item.category === category) && `${item.term} ${item.definition} ${item.category}`.toLowerCase().includes(query);
   });
-  $("#glossaryGrid").innerHTML = items.length ? items.map((item) => `<details class="glossary-item"><summary>${escapeHTML(item.term)}<span class="glossary-category">${escapeHTML(item.category || "Термин")}${item.isPending ? " · на модерации" : ""}</span></summary><p>${escapeHTML(item.definition)}</p></details>`).join("") : '<div class="empty-state"><strong>Термин не найден</strong>Попробуй другое слово.</div>';
+  $("#glossaryGrid").innerHTML = items.length ? items.map((item) => `<details class="glossary-item"><summary>${escapeHTML(item.term)}<span class="glossary-category">${escapeHTML(item.category || "Термин")}${item.isPending ? " · на модерации" : ""}</span></summary><p>${escapeHTML(item.definition)}</p>${item.isPending ? `<div class="card-actions"><span class="muted">Ваша запись</span><button class="mini-button danger-mini" type="button" data-delete-submission="${escapeHTML(item.id || "")}">Удалить</button></div>` : ""}</details>`).join("") : '<div class="empty-state"><strong>Термин не найден</strong>Попробуй другое слово.</div>';
 }
 
 function renderMilestones() {
@@ -639,11 +643,88 @@ function contributionForLocalRender(payload) {
   renderSubmissionHistory();
 }
 
+function deleteSubmission(key) {
+  if (!key) return;
+  const match = (item) => (item.id || item.createdAt || "") !== key;
+  const submissions = readStorage(STORAGE.submissions, []).filter(match);
+  const tips = readStorage(STORAGE.teacherTips, []).filter(match);
+  writeStorage(STORAGE.submissions, submissions);
+  writeStorage(STORAGE.teacherTips, tips);
+  renderLifehacks();
+  renderTemplates();
+  renderTeachers();
+  renderQuotes();
+  renderSpots();
+  renderGlossary();
+  renderSubmissionHistory();
+  renderStatsSection();
+  showToast("Запись удалена");
+}
+
+function clearAllSubmissions() {
+  writeStorage(STORAGE.submissions, []);
+  writeStorage(STORAGE.teacherTips, []);
+  renderLifehacks();
+  renderTemplates();
+  renderTeachers();
+  renderQuotes();
+  renderSpots();
+  renderGlossary();
+  renderSubmissionHistory();
+  renderStatsSection();
+  showToast("Все ваши отправки очищены");
+}
+
+function deleteBugReport(key) {
+  if (!key) return;
+  const reports = readStorage(STORAGE.bugReports, []).filter((item) => (item.id || item.createdAt || "") !== key);
+  writeStorage(STORAGE.bugReports, reports);
+  renderBugHistory();
+  renderStatsSection();
+  showToast("Обращение удалено");
+}
+
+function clearAllBugReports() {
+  writeStorage(STORAGE.bugReports, []);
+  renderBugHistory();
+  renderStatsSection();
+  showToast("История обращений очищена");
+}
+
+function bindDeletionActions() {
+  document.addEventListener("click", (event) => {
+    const delSub = event.target.closest("[data-delete-submission]");
+    if (delSub) {
+      deleteSubmission(delSub.dataset.deleteSubmission);
+      return;
+    }
+    if (event.target.closest("[data-clear-submissions]")) {
+      clearAllSubmissions();
+      return;
+    }
+    const delBug = event.target.closest("[data-delete-bug]");
+    if (delBug) {
+      deleteBugReport(delBug.dataset.deleteBug);
+      return;
+    }
+    if (event.target.closest("[data-clear-bugs]")) {
+      clearAllBugReports();
+    }
+  });
+}
+
 function renderSubmissionHistory() {
   const root = $("#mySubmissions");
   const items = readStorage(STORAGE.submissions, []);
   if (!root) return;
-  root.innerHTML = `<h4>Мои отправки · ${items.length}</h4>` + (items.length ? items.slice(0, 4).map((item) => `<div class="history-item"><strong>${escapeHTML(item.title)}</strong><span>На модерации · ${new Date(item.createdAt).toLocaleDateString("ru-RU")}</span></div>`).join("") : '<p class="muted small">Пока ничего не отправлено.</p>');
+  const clearBtn = items.length ? `<button class="mini-button danger-mini" type="button" data-clear-submissions>Очистить все</button>` : "";
+  const list = items.length
+    ? items.map((item) => {
+        const key = item.id || item.createdAt || "";
+        return `<div class="history-item history-item-row"><div><strong>${escapeHTML(item.title)}</strong><span>На модерации · ${new Date(item.createdAt).toLocaleDateString("ru-RU")}</span></div><button class="inline-delete-btn" type="button" data-delete-submission="${escapeHTML(key)}" title="Удалить запись" aria-label="Удалить запись">✕</button></div>`;
+      }).join("")
+    : '<p class="muted small">Пока ничего не отправлено.</p>';
+  root.innerHTML = `<div class="history-head"><h4>Мои отправки · ${items.length}</h4>${clearBtn}</div>${list}`;
 }
 
 function bindContributionForm() {
@@ -724,7 +805,14 @@ function renderBugHistory() {
   const root = $("#bugHistory");
   const items = readStorage(STORAGE.bugReports, []);
   if (!root) return;
-  root.innerHTML = `<h4>Локальная история · ${items.length}</h4>` + (items.length ? items.slice(0, 5).map((item) => `<div class="history-item"><strong>${escapeHTML(item.kind)} · ${escapeHTML(item.section)}</strong><span>${new Date(item.createdAt).toLocaleString("ru-RU")}</span></div>`).join("") : '<p class="muted small">Отправленных обращений пока нет.</p>');
+  const clearBtn = items.length ? `<button class="mini-button danger-mini" type="button" data-clear-bugs>Очистить все</button>` : "";
+  const list = items.length
+    ? items.map((item) => {
+        const key = item.id || item.createdAt || "";
+        return `<div class="history-item history-item-row"><div><strong>${escapeHTML(item.kind)} · ${escapeHTML(item.section)}</strong><span>${new Date(item.createdAt).toLocaleString("ru-RU")}</span></div><button class="inline-delete-btn" type="button" data-delete-bug="${escapeHTML(key)}" title="Удалить обращение" aria-label="Удалить обращение">✕</button></div>`;
+      }).join("")
+    : '<p class="muted small">Отправленных обращений пока нет.</p>';
+  root.innerHTML = `<div class="history-head"><h4>Локальная история · ${items.length}</h4>${clearBtn}</div>${list}`;
 }
 
 function bindBugForm() {
@@ -1146,6 +1234,7 @@ async function initApp() {
   bindNavigation();
   bindShare();
   bindReactions();
+  bindDeletionActions();
   bindHeaderFooterActions();
   renderCampusMaps();
   bindBugForm();

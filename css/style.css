@@ -1350,6 +1350,60 @@ img.card-illustration {
   letter-spacing: .04em;
 }
 
+/* Удаление своих отправленных материалов и истории */
+.mini-button.danger-mini {
+  border-color: color-mix(in srgb, var(--red) 32%, var(--line));
+  background: color-mix(in srgb, var(--red) 9%, var(--surface));
+  color: var(--red);
+}
+.mini-button.danger-mini:hover {
+  border-color: var(--red);
+  background: color-mix(in srgb, var(--red) 16%, var(--surface));
+}
+.history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.history-head h4 {
+  margin: 0;
+}
+.history-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.history-item-row > div {
+  min-width: 0;
+}
+.inline-delete-btn {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--red) 30%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--red) 8%, var(--surface));
+  color: var(--red);
+  font-size: 13px;
+  line-height: 1;
+}
+.inline-delete-btn:hover {
+  border-color: var(--red);
+  background: color-mix(in srgb, var(--red) 18%, var(--surface));
+}
+.teacher-tip-user {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+}
+
 @media (max-width: 960px) {
   .hero { grid-template-columns: 1fr; min-height: 0; }
   .hero-copy { padding: 36px 28px; }
