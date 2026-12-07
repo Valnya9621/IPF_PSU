@@ -220,3 +220,68 @@ body { font-size: 16px; line-height: 1.7; }
   .consent-line { font-size: 12px; }
   .footer-bottom { font-size: 10px; }
 }
+
+
+/* ================= КРАСНАЯ ПАЛИТРА ================= */
+:root {
+  --bg: #faf7f7;
+  --surface: #ffffff;
+  --surface-soft: #fdf2f2;
+  --ink: #241416;
+  --muted: #6e5659;
+  --line: #eedede;
+  --navy: #8f1d28;       /* Основной тёмно-красный (кнопки, лого, акценты) */
+  --navy-2: #b42331;     /* При наведении */
+  --blue: #c82838;       /* Ссылки, иконки, категории */
+  --blue-soft: #fde8ea;  /* Мягкий розовато-красный фон */
+  --gold: #d49b38;
+  --gold-soft: #fbf4e6;
+  --shadow: 0 18px 50px rgba(143, 29, 40, .09);
+}
+
+:root[data-theme="dark"] {
+  --bg: #160d0f;
+  --surface: #211417;
+  --surface-soft: #2b191d;
+  --ink: #faf0f1;
+  --muted: #b89da1;
+  --line: #3d2429;
+  --navy: #f26471;
+  --navy-2: #ff828e;
+  --blue: #ff6b78;
+  --blue-soft: #3b1c22;
+  --shadow: 0 18px 50px rgba(0, 0, 0, .35);
+}
+
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+  outline: 3px solid rgba(200, 40, 56, .35);
+}
+
+.button-primary {
+  box-shadow: 0 8px 22px rgba(143, 29, 40, .22);
+}
+
+.hero {
+  background: linear-gradient(120deg, #4a0e15, #8f1d28 68%, #b83240);
+}
+.hero h1 span { color: #ffccd1; }
+.hero-copy > p { color: #f5dadd; }
+.hero-note { color: #e8bfc4; }
+.hero-art {
+  background: radial-gradient(ellipse at 60% 48%, rgba(255, 130, 145, .28), transparent 58%);
+}
+.building-door { background: #6b1d26; }
+.hero-card span { color: #f5c6cb; }
+
+.quick-card:hover { border-color: #e5a3aa; }
+
+.quote-feature {
+  background: linear-gradient(110deg, #63131c, #9e212e);
+}
+.quote-feature .quote-byline { color: #f0c2c7; }
+
+.site-footer { background: #360c11; }
+.footer-brand .brand-mark { color: #360c11; }
+.footer-brand p { color: #d6aeb3; }
+.footer-link { color: #e6c3c7; }
+.footer-bottom { color: #b5888e; }

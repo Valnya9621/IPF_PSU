@@ -9,6 +9,8 @@ const CONFIG = {
   BUG_WEBHOOK_URL: "",           // отдельный endpoint для баг-репортов
   ANALYTICS_WEBHOOK_URL: "",     // необязательно: события аналитики в таблицу/endpoint
   YM_COUNTER_ID: null,             // ID счётчика Яндекс.Метрики; оставь null, если Метрика не включена
+  SUPABASE_URL: "",                // URL проекта Supabase для общих лайков (например, "https://xxxxx.supabase.co")
+  SUPABASE_ANON_KEY: "",           // Публичный ключ (anon public) из настроек Supabase
   ADMIN_TG_USERNAME: "your_admin_username", // замените на username администратора без @
   SITE_TITLE: "Навигатор первокурсника ИПФ ПГНИУ",
   SHARE_TEXT: "Полезный навигатор для первокурсников ИПФ ПГНИУ: лайфхаки, шаблоны, словарик и полезные ссылки.",
@@ -263,7 +265,7 @@ function renderLifehacks() {
   });
   grid.innerHTML = items.length ? items.map((item) => {
     const liked = Boolean(likes[`lifehack:${item.id}`]);
-    const count = Number(item.helpful || 0) + (liked ? 1 : 0);
+    const count = getLikeCount(`lifehack:${item.id}`, item.helpful, liked);
     const image = safeURL(item.image);
     return `<article class="content-card">
       ${image ? `<img class="card-illustration" src="${escapeHTML(image)}" alt="" loading="lazy" onerror="this.remove()">` : `<div class="card-illustration" aria-hidden="true">✦</div>`}
@@ -461,7 +463,9 @@ function renderQuotes() {
     const likes = readStorage(STORAGE.likes, {});
     const heart = Boolean(likes[`quote-heart:${item.id}`]);
     const fire = Boolean(likes[`quote-fire:${item.id}`]);
-    return `<article class="content-card quote-card"><div class="card-topline"><span class="card-category">${escapeHTML(item.sourceType === "teacher" ? "От преподавателя" : item.sourceType === "student" ? "От студента" : "Пример заполнения")}</span>${addPendingBadge(item.isPending)}</div><blockquote>“${escapeHTML(item.quote)}”</blockquote><div class="card-meta">${escapeHTML(item.attribution || "Без подписи")} · ${escapeHTML(item.date)}</div><div class="card-actions"><button class="reaction-button ${heart ? "is-liked" : ""}" data-like="quote-heart" data-id="${escapeHTML(item.id)}" aria-pressed="${heart}">❤️</button><button class="reaction-button ${fire ? "is-liked" : ""}" data-like="quote-fire" data-id="${escapeHTML(item.id)}" aria-pressed="${fire}">🔥</button></div></article>`;
+    const heartCount = getLikeCount(`quote-heart:${item.id}`, 0, heart);
+    const fireCount = getLikeCount(`quote-fire:${item.id}`, 0, fire);
+    return `<article class="content-card quote-card"><div class="card-topline"><span class="card-category">${escapeHTML(item.sourceType === "teacher" ? "От преподавателя" : item.sourceType === "student" ? "От студента" : "Пример заполнения")}</span>${addPendingBadge(item.isPending)}</div><blockquote>“${escapeHTML(item.quote)}”</blockquote><div class="card-meta">${escapeHTML(item.attribution || "Без подписи")} · ${escapeHTML(item.date)}</div><div class="card-actions"><button class="reaction-button ${heart ? "is-liked" : ""}" data-like="quote-heart" data-id="${escapeHTML(item.id)}" aria-pressed="${heart}">❤️ <b>${heartCount}</b></button><button class="reaction-button ${fire ? "is-liked" : ""}" data-like="quote-fire" data-id="${escapeHTML(item.id)}" aria-pressed="${fire}">🔥 <b>${fireCount}</b></button></div></article>`;
   }).join("") : '<div class="empty-state"><strong>В этой категории пока пусто</strong>Предложи первую запись.</div>';
 }
 
@@ -831,17 +835,72 @@ function bindShare() {
 }
 
 /* ------------------------------ Реакции и общие обработчики ------------------------------ */
+const globalLikes = {};
+
+async function loadGlobalLikes() {
+  if (!CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY) return;
+  try {
+    const res = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/reactions?select=key,count`, {
+      headers: {
+        apikey: CONFIG.SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${CONFIG.SUPABASE_ANON_KEY}`
+      }
+    });
+    if (!res.ok) return;
+    const rows = await res.json();
+    rows.forEach((row) => { globalLikes[row.key] = Number(row.count || 0); });
+  } catch (err) {
+    console.warn("Не удалось загрузить общие лайки:", err);
+  }
+}
+
+async function syncGlobalLike(key, delta) {
+  if (!CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY) return;
+  try {
+    const res = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/rpc/bump_reaction`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: CONFIG.SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${CONFIG.SUPABASE_ANON_KEY}`
+      },
+      body: JSON.stringify({ reaction_key: key, delta })
+    });
+    if (res.ok) {
+      const updated = await res.json();
+      if (typeof updated === "number") globalLikes[key] = updated;
+    }
+  } catch (err) {
+    console.warn("Не удалось обновить лайк на сервере:", err);
+  }
+}
+
+function getLikeCount(key, baseCount = 0, isLikedLocally = false) {
+  if (key in globalLikes) return Math.max(0, globalLikes[key]);
+  return Number(baseCount || 0) + (isLikedLocally ? 1 : 0);
+}
+
 function bindReactions() {
-  document.addEventListener("click", (event) => {
+  document.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-like]");
     if (!button) return;
     const key = `${button.dataset.like}:${button.dataset.id}`;
     const likes = readStorage(STORAGE.likes, {});
-    likes[key] = !likes[key];
+    const nowLiked = !likes[key];
+    likes[key] = nowLiked;
     writeStorage(STORAGE.likes, likes);
+
+    const delta = nowLiked ? 1 : -1;
+    if (key in globalLikes) globalLikes[key] = Math.max(0, globalLikes[key] + delta);
+
     if (button.dataset.like === "lifehack") renderLifehacks();
     else if (button.dataset.like.startsWith("quote-")) renderQuotes();
-    trackEvent("reaction", { target: button.dataset.like, id: button.dataset.id, active: likes[key] });
+
+    trackEvent("reaction", { target: button.dataset.like, id: button.dataset.id, active: nowLiked });
+    await syncGlobalLike(key, delta);
+
+    if (button.dataset.like === "lifehack") renderLifehacks();
+    else if (button.dataset.like.startsWith("quote-")) renderQuotes();
   });
 }
 
@@ -859,6 +918,7 @@ async function initApp() {
   bindBugForm();
   bindContributionForm();
   await loadAllData();
+  await loadGlobalLikes();
   populateTemplateSubjects();
   populateTeacherDepartments();
   populateGlossaryCategories();
