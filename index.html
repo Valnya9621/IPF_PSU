@@ -8,7 +8,7 @@
   <title>ИПФ — навигатор первокурсника</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Onest:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=PT+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
   <!-- Аналитика: раскомментируйте и вставьте свой идентификатор Яндекс.Метрики.
   <script type="text/javascript">
@@ -113,9 +113,13 @@
         <button class="subtab-link" data-tab="glossary" role="tab" aria-selected="false">Словарик и семестр</button>
       </div>
       <div class="page-heading"><div><span class="eyebrow">УЧЁБА · МАТЕРИАЛЫ</span><h1>Шаблоны <span>для твоих работ.</span></h1><p>Стартовые заготовки, которые можно скачать и адаптировать под требования преподавателя.</p></div></div>
-      <div class="tab-photo-banner">
-        <img src="assets/img/psu/study-4.jpg" alt="Аудитория и студенты ПГНИУ" loading="lazy">
-        <div class="tab-photo-caption">Оформление по требованиям кафедры — залог спокойной защиты</div>
+      <div class="section-feature-banner">
+        <div class="section-feature-media"><img src="assets/img/psu/study-4.jpg" alt="Аудитория и студенты ПГНИУ" loading="lazy"></div>
+        <div class="section-feature-copy">
+          <span class="eyebrow">ОФОРМЛЕНИЕ РАБОТ</span>
+          <h3>Сверь методичку кафедры</h3>
+          <p>Все заготовки оформлены по базовому стандарту (Times New Roman 14 пт, интервал 1,5), чтобы не тратить время на вёрстку с нуля.</p>
+        </div>
       </div>
       <div class="notice notice-warm"><strong>Важно:</strong> это базовые заготовки, а не официальный стандарт факультета. Перед сдачей сверь оформление с методичкой кафедры и требованиями преподавателя.</div>
       <div class="filter-bar filter-bar-stack"><label class="field-label">Предмет / направление<select id="templateSubject"><option value="all">Все предметы</option></select></label><div class="chip-row" id="templateTypeFilters"><button class="chip is-selected" data-filter="all">Все</button><button class="chip" data-filter="Реферат">Реферат</button><button class="chip" data-filter="Курсовая">Курсовая</button><button class="chip" data-filter="Проект / презентация">Проект / презентация</button><button class="chip" data-filter="Эссе / конспект источника">Эссе / конспект источника</button></div><label class="search-field"><span>⌕</span><input id="templateSearch" type="search" placeholder="Поиск по предмету или названию..."></label></div>
@@ -130,12 +134,34 @@
         <button class="subtab-link is-active" data-tab="glossary" role="tab" aria-selected="true">Словарик и семестр</button>
       </div>
       <div class="page-heading"><div><span class="eyebrow">УЧЁБА · ПЕРЕВОДЧИК С УНИВЕРСИТЕТСКОГО</span><h1>Словарик <span>и ритм семестра.</span></h1><p>Базовые понятия и примерные этапы семестра. Точные даты контрольных точек смотри в ЕТИС.</p></div></div>
-      <div class="tab-photo-banner">
-        <img src="assets/img/psu/campus-winter.jpg" alt="Второй корпус ПГНИУ зимой" loading="lazy">
-        <div class="tab-photo-caption">Первый семестр в ПГНИУ: ключевые понятия и этапы до зимней сессии</div>
+      <div class="section-feature-banner">
+        <div class="section-feature-media"><img src="assets/img/psu/campus-winter.jpg" alt="Второй корпус ПГНИУ зимой" loading="lazy"></div>
+        <div class="section-feature-copy">
+          <span class="eyebrow">НАВИГАЦИЯ ПО СЕМЕСТРУ</span>
+          <h3>От первых пар до зачётной недели</h3>
+          <p>Здесь собраны основные термины (БРС, ЕТИС, коллоквиум), чек-лист этапов семестра и карта кампуса, чтобы быстрее освоиться.</p>
+        </div>
       </div>
       <section class="subsection"><div class="section-heading"><div><span class="eyebrow">ТЕРМИНЫ</span><h2>Словарик первокурсника</h2></div></div><div class="filter-bar"><label class="search-field search-wide"><span>⌕</span><input id="glossarySearch" type="search" placeholder="Найти термин или объяснение..."></label><label class="field-label">Категория<select id="glossaryCategory"><option value="all">Все категории</option></select></label></div><div class="glossary-list" id="glossaryGrid"></div></section>
       <section class="subsection milestones-section"><div class="section-heading"><div><span class="eyebrow">ПЛАН СЕМЕСТРА</span><h2>Ритм семестра</h2></div><span class="pill pill-soft">Отмеченное сохраняется на устройстве</span></div><div class="timeline" id="milestonesTimeline"></div></section>
+      <section class="subsection" id="studyMapSection">
+        <div class="section-heading"><div><span class="eyebrow">ОРИЕНТИР В КАМПУСЕ</span><h2>Карта кампуса ПГНИУ</h2></div><p>Корпус № 2 (ул. Генкеля, 7) и главный корпус № 1 (ул. Букирева, 15).</p></div>
+        <div class="campus-map-layout">
+          <div class="campus-map-frame" data-campus-map></div>
+          <aside class="panel campus-map-legend">
+            <h3>Ключевые корпуса</h3>
+            <ul class="map-legend-list">
+              <li><span class="map-pin pin-red">2</span><div><strong>Корпус № 2 (им. Е.И. Мешковой)</strong><small>ул. Генкеля, 7 · Историко-политологический факультет</small></div></li>
+              <li><span class="map-pin pin-blue">1</span><div><strong>Корпус № 1 (Главный)</strong><small>ул. Букирева, 15 · Научная библиотека и ректорат</small></div></li>
+              <li><span class="map-pin">5–8</span><div><strong>Корпуса № 5, 6, 7, 8 и ЕНИ</strong><small>Соединены переходами внутри кампуса</small></div></li>
+            </ul>
+            <div class="card-link-row">
+              <a class="mini-button primary-mini" href="https://yandex.ru/maps/?ll=56.188000%2C58.007900&amp;z=16&amp;text=%D0%9F%D0%93%D0%9D%D0%98%D0%A3" target="_blank" rel="noopener">Яндекс Карты ↗</a>
+              <a class="mini-button" href="https://2gis.ru/perm/search/%D0%9F%D0%93%D0%9D%D0%98%D0%A3" target="_blank" rel="noopener">2ГИС ↗</a>
+            </div>
+          </aside>
+        </div>
+      </section>
     </section>
 
     <!-- ==================== ПРЕПОДАВАТЕЛИ ==================== -->
@@ -145,11 +171,7 @@
         <button class="subtab-link" data-tab="quotes" role="tab" aria-selected="false">Цитаты</button>
       </div>
       <div class="page-heading"><div><span class="eyebrow">ЛЮДИ И КАФЕДРЫ</span><h1>Преподаватели <span>ИПФ.</span></h1><p>Кафедры, дисциплины и полезные советы от студентов.</p></div><button class="button button-primary" data-prefill-teacher>＋ Добавить лайфхак</button></div>
-      <div class="tab-photo-banner">
-        <img src="assets/img/psu/ipf-1.jpg" alt="Фасад второго корпуса ПГНИУ имени Е.И. Мешковой" loading="lazy">
-        <div class="tab-photo-caption">Корпус № 2 имени Е.И. Мешковой — здесь проходят многие пары ИПФ</div>
-      </div>
-      <div class="notice notice-blue"><strong>Источники:</strong> данные сверяются с <a href="https://psu.ru/ru/contacts/telefonnyi-spravochnik" target="_blank" rel="noopener">телефонным справочником ПГНИУ</a> и ЕТИС.</div>
+      <div class="notice notice-blue"><strong>Источники:</strong> данные сверяются с <a href="https://psu.ru/contacts/" target="_blank" rel="noopener">разделом «Контакты» сайта ПГНИУ</a> и ЕТИС.</div>
       <div class="filter-bar"><label class="field-label">Кафедра<select id="teacherDepartment"><option value="all">Все кафедры</option></select></label><label class="search-field"><span>⌕</span><input id="teacherSearch" type="search" placeholder="Поиск по ФИО или предмету..."></label></div>
       <div class="card-grid" id="teachersGrid"></div>
     </section>
@@ -174,7 +196,26 @@
         <button class="subtab-link" data-tab="spots" role="tab" aria-selected="false">Где поесть</button>
       </div>
       <div class="page-heading"><div><span class="eyebrow">КАМПУС И БЫТ</span><h1>Кампус, ссылки <span>и ответы.</span></h1><p>Полезные официальные ссылки ПГНИУ и ответы на частые вопросы первокурсников.</p></div></div>
-      <div class="campus-layout"><article class="campus-visual"><img class="campus-photo" src="assets/img/psu/ipf-2.jpg" alt="Площадь ПГНИУ и второй корпус" loading="lazy"><div><span class="eyebrow">КОРПУСА И ОРИЕНТИРЫ</span><h2>Сначала найди нужный корпус</h2><p>Сверяй номер корпуса и аудиторию с расписанием. Между занятиями закладывай время на дорогу, вход и гардероб.</p><a class="text-link" href="https://psu.ru/" target="_blank" rel="noopener">Официальный сайт ПГНИУ →</a></div></article><div class="resource-grid"><a class="resource-card" href="https://student.psu.ru/" target="_blank" rel="noopener"><span>↗</span><strong>Личный кабинет (ЕТИС)</strong><small>Расписание, оценки, учебный план и справки.</small></a><a class="resource-card" href="https://psu.ru/" target="_blank" rel="noopener"><span>↗</span><strong>Сайт ПГНИУ</strong><small>Официальные новости, контакты и документы.</small></a><a class="resource-card" href="https://psu.ru/ru/contacts/telefonnyi-spravochnik" target="_blank" rel="noopener"><span>↗</span><strong>Телефонный справочник</strong><small>Контакты деканата, кафедр и подразделений.</small></a><a class="resource-card" href="https://elis.psu.ru/" target="_blank" rel="noopener"><span>↗</span><strong>Электронная библиотека</strong><small>Каталог и материалы библиотеки ПГНИУ.</small></a></div></div>
+      <div class="campus-layout"><article class="campus-visual"><img class="campus-photo" src="assets/img/psu/ipf-2.jpg" alt="Площадь ПГНИУ и второй корпус" loading="lazy"><div><span class="eyebrow">КОРПУСА И ОРИЕНТИРЫ</span><h2>Сначала найди нужный корпус</h2><p>Сверяй номер корпуса и аудиторию с расписанием. Между занятиями закладывай время на дорогу, вход и гардероб.</p><a class="text-link" href="https://psu.ru/" target="_blank" rel="noopener">Официальный сайт ПГНИУ →</a></div></article><div class="resource-grid"><a class="resource-card" href="https://student.psu.ru/" target="_blank" rel="noopener"><span>↗</span><strong>Личный кабинет (ЕТИС)</strong><small>Расписание, оценки, учебный план и справки.</small></a><a class="resource-card" href="https://psu.ru/" target="_blank" rel="noopener"><span>↗</span><strong>Сайт ПГНИУ</strong><small>Официальные новости, контакты и документы.</small></a><a class="resource-card" href="https://psu.ru/contacts/" target="_blank" rel="noopener"><span>↗</span><strong>Контакты ПГНИУ</strong><small>Телефоны и адреса деканата, кафедр и подразделений.</small></a><a class="resource-card" href="https://elis.psu.ru/" target="_blank" rel="noopener"><span>↗</span><strong>Электронная библиотека</strong><small>Каталог и материалы библиотеки ПГНИУ.</small></a></div></div>
+      <section class="subsection" id="campusMapSection">
+        <div class="section-heading"><div><span class="eyebrow">СХЕМА И МАРШРУТЫ</span><h2>Карта кампуса ПГНИУ</h2></div><p>Корпуса в Дзержинском районе Перми между улицами Букирева и Генкеля.</p></div>
+        <div class="campus-map-layout">
+          <div class="campus-map-frame" data-campus-map></div>
+          <aside class="panel campus-map-legend">
+            <h3>Ориентир по корпусам</h3>
+            <ul class="map-legend-list">
+              <li><span class="map-pin pin-red">2</span><div><strong>Корпус № 2 (им. Е.И. Мешковой)</strong><small>ул. Генкеля, 7 · Историко-политологический факультет</small></div></li>
+              <li><span class="map-pin pin-blue">1</span><div><strong>Корпус № 1 (Главный)</strong><small>ул. Букирева, 15 · Ректорат, научная библиотека, музей</small></div></li>
+              <li><span class="map-pin">5–8</span><div><strong>Корпуса № 5, 6, 7, 8 и ЕНИ</strong><small>Учебные корпуса внутри кампуса, соединены переходами</small></div></li>
+              <li><span class="map-pin">СДК</span><div><strong>Студенческий дворец культуры</strong><small>Главная площадка мероприятий и студклубов</small></div></li>
+            </ul>
+            <div class="card-link-row">
+              <a class="mini-button primary-mini" href="https://yandex.ru/maps/?ll=56.188000%2C58.007900&amp;z=16&amp;text=%D0%9F%D0%93%D0%9D%D0%98%D0%A3" target="_blank" rel="noopener">Открыть в Яндекс Картах ↗</a>
+              <a class="mini-button" href="https://2gis.ru/perm/search/%D0%9F%D0%93%D0%9D%D0%98%D0%A3" target="_blank" rel="noopener">Открыть в 2ГИС ↗</a>
+            </div>
+          </aside>
+        </div>
+      </section>
       <section class="subsection">
         <div class="section-heading"><div><span class="eyebrow">АТМОСФЕРА УНИВЕРСИТЕТА</span><h2>Кампус ПГНИУ в фотографиях</h2></div></div>
         <div class="campus-gallery">
@@ -208,9 +249,13 @@
         <button class="subtab-link is-active" data-tab="spots" role="tab" aria-selected="true">Где поесть</button>
       </div>
       <div class="page-heading"><div><span class="eyebrow">ПЕРЕРЫВ МЕЖДУ ПАРАМИ</span><h1>Где перекусить <span>и выдохнуть.</span></h1><p>Студенческая карта мест и блюд. Цены и актуальность лучше уточнять на месте.</p></div><button class="button button-primary" data-prefill-spot>＋ Добавить место</button></div>
-      <div class="tab-photo-banner">
-        <img src="assets/img/psu/study-5.jpg" alt="Студенты в кампусе ПГНИУ на перемене" loading="lazy">
-        <div class="tab-photo-caption">Между парами в кампусе: кофе, столовые и быстрые перекусы рядом с корпусами</div>
+      <div class="section-feature-banner">
+        <div class="section-feature-media"><img src="assets/img/psu/study-5.jpg" alt="Студенты в кампусе ПГНИУ на перемене" loading="lazy"></div>
+        <div class="section-feature-copy">
+          <span class="eyebrow">ПЕРЕМЕНА В КАМПУСЕ</span>
+          <h3>Кофе, столовые и быстрые перекусы</h3>
+          <p>Отбирай недорогие точки рядом с учебными корпусами. Если знаешь классное место с актуальными ценами — добавь его в подборку.</p>
+        </div>
       </div>
       <div class="filter-bar"><label class="toggle-filter"><input type="checkbox" id="budgetOnly"><span class="toggle-ui"></span> Только бюджетные варианты</label><span class="muted">Цены в рублях, если указаны.</span></div>
       <div class="card-grid" id="spotsGrid"></div>
@@ -234,7 +279,15 @@
         <button class="subtab-link is-active" data-tab="support" role="tab" aria-selected="true">Поддержка и баги</button>
       </div>
       <div class="page-heading"><div><span class="eyebrow">МЫ ПОПРАВИМ</span><h1>Поддержка <span>и баг-репорты.</span></h1><p>Расскажи о сломанной ссылке, некорректной информации, опечатке или проблеме с отображением.</p></div></div>
-      <div class="form-layout"><form class="panel form-panel" id="bugReportForm"><div class="form-heading"><h2>Сообщить о проблеме</h2><span class="required-note">* обязательные поля</span></div><label class="field-label">Тип обращения *<select name="kind" required><option>Техническая ошибка</option><option>Проблема с вёрсткой</option><option>Не работает ссылка или скачивание</option><option>Опечатка / неактуальные данные</option><option>Предложение по улучшению</option></select></label><label class="field-label">Раздел сайта *<select name="section" id="reportSection" required><option value="Не определён">Не определён</option><option value="Главная">Главная</option><option value="Лайфхаки">Лайфхаки</option><option value="Шаблоны">Шаблоны</option><option value="Преподаватели">Преподаватели</option><option value="Цитаты">Цитаты</option><option value="Где поесть">Где поесть</option><option value="Словарик">Словарик</option><option value="Кампус и FAQ">Кампус и FAQ</option><option value="Материалы студентов">Материалы студентов</option></select></label><label class="field-label">Что делали и что произошло? *<textarea name="description" rows="5" required maxlength="3000" placeholder="Например: открыл раздел «Шаблоны», нажал «Скачать», но файл не загрузился..."></textarea></label><label class="field-label">Контакт для обратной связи<input name="contact" maxlength="120" placeholder="Telegram или почта — по желанию"></label><label class="field-label">Технический контекст<textarea name="technicalContext" id="technicalContext" rows="4" aria-label="Технический контекст"></textarea></label><div class="form-actions"><button class="button button-primary" type="submit">Отправить баг-репорт</button><button class="button button-outline" type="button" id="copyBugReport">Скопировать баг-репорт для админа</button></div><p class="form-status" id="bugStatus" role="status"></p></form><aside class="panel side-note"><img class="side-note-photo" src="assets/img/psu/study-2.jpg" alt="Студенты ПГНИУ у входа в университет" loading="lazy"><span class="side-note-icon">⌘</span><h3>Что приложить?</h3><p>Полезно указать шаги, на которых появилась ошибка, и название браузера. Не отправляй пароли, документы и другие личные данные.</p><div id="bugHistory" class="local-history"></div></aside></div>
+      <div class="form-layout"><form class="panel form-panel" id="bugReportForm"><div class="form-heading"><h2>Сообщить о проблеме</h2><span class="required-note">* обязательные поля</span></div><label class="field-label">Тип обращения *<select name="kind" required><option>Техническая ошибка</option><option>Проблема с вёрсткой</option><option>Не работает ссылка или скачивание</option><option>Опечатка / неактуальные данные</option><option>Предложение по улучшению</option></select></label><label class="field-label">Раздел сайта *<select name="section" id="reportSection" required><option value="Не определён">Не определён</option><option value="Главная">Главная</option><option value="Лайфхаки">Лайфхаки</option><option value="Шаблоны">Шаблоны</option><option value="Преподаватели">Преподаватели</option><option value="Цитаты">Цитаты</option><option value="Где поесть">Где поесть</option><option value="Словарик">Словарик</option><option value="Кампус и FAQ">Кампус и FAQ</option><option value="Материалы студентов">Материалы студентов</option></select></label><label class="field-label">Что делали и что произошло? *<textarea name="description" rows="5" required maxlength="3000" placeholder="Например: открыл раздел «Шаблоны», нажал «Скачать», но файл не загрузился..."></textarea></label><label class="field-label">Контакт для обратной связи<input name="contact" maxlength="120" placeholder="Telegram или почта — по желанию"></label><label class="field-label">Технический контекст<textarea name="technicalContext" id="technicalContext" rows="4" aria-label="Технический контекст"></textarea></label><div class="form-actions"><button class="button button-primary" type="submit">Отправить баг-репорт</button><button class="button button-outline" type="button" id="copyBugReport">Скопировать баг-репорт для админа</button></div><p class="form-status" id="bugStatus" role="status"></p></form><aside class="panel side-note"><img class="side-note-photo" src="assets/img/psu/study-2.jpg" alt="Студенты ПГНИУ у входа в университет" loading="lazy"><span class="side-note-icon">⌘</span><h3>Что приложить?</h3><p>Полезно указать шаги, на которых появилась ошибка, и название браузера. Не отправляй пароли, документы и другие личные данные.</p><div class="card-link-row"><button class="mini-button primary-mini" type="button" data-open-map>Открыть карту кампуса →</button></div><div id="bugHistory" class="local-history"></div></aside></div>
+      <section class="subsection stats-section" id="statsSection">
+        <div class="section-heading"><div><span class="eyebrow">АНАЛИТИКА ПРОЕКТА</span><h2>Статистика лайков и активности</h2></div><span class="pill pill-soft" id="analyticsModeBadge">Локальный учёт + экспорт</span></div>
+        <div class="stats-grid" id="statsSummaryGrid"></div>
+        <div class="panel stats-panel">
+          <div class="panel-heading"><div><h3>Популярные лайфхаки и цитаты</h3><p class="muted small">Учитываются реакции на этом устройстве и общая база, если подключён Google Apps Script или Supabase.</p></div><div class="form-actions"><button class="mini-button primary-mini" type="button" id="exportStatsCsv">Скачать отчёт (CSV для Excel)</button><button class="mini-button" type="button" id="copyStatsJson">Скопировать сводку (JSON)</button></div></div>
+          <div class="stats-table-wrap" id="statsTopTable"></div>
+        </div>
+      </section>
     </section>
   </main>
 

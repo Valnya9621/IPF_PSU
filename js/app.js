@@ -5,6 +5,7 @@
  * например: python -m http.server 8000, а не открывайте index.html через file://.
  */
 const CONFIG = {
+  APPS_SCRIPT_URL: "",           // URL веб-приложения Google Apps Script (см. ANALYTICS_GUIDE.md) — собирает лайки, события, материалы и баг-репорты в Google Таблицу
   CONTENT_WEBHOOK_URL: "",       // Google Apps Script / Formspree / свой endpoint для предложенных материалов
   BUG_WEBHOOK_URL: "",           // отдельный endpoint для баг-репортов
   ANALYTICS_WEBHOOK_URL: "",     // необязательно: события аналитики в таблицу/endpoint
@@ -23,7 +24,8 @@ const STORAGE = {
   milestones: "ipf_milestones_v1",
   submissions: "ipf_submissions_v1",
   bugReports: "ipf_bug_reports_v1",
-  teacherTips: "ipf_teacher_tips_v1"
+  teacherTips: "ipf_teacher_tips_v1",
+  analytics: "ipf_analytics_v1"
 };
 
 const DATA_FILES = {
@@ -121,9 +123,23 @@ async function loadAllData() {
   await Promise.all(Object.entries(DATA_FILES).map(([name, path]) => loadJSON(name, path)));
 }
 
-/* Аналитика: цели Яндекс.Метрики + необязательное логирование на webhook. */
+/* Аналитика: локальный учёт + Яндекс.Метрика + Google Apps Script / webhook. */
+function recordLocalAnalytics(goal, params = {}) {
+  const stats = readStorage(STORAGE.analytics, { tabViews: {}, downloads: {}, totalEvents: 0 });
+  stats.totalEvents = Number(stats.totalEvents || 0) + 1;
+  if (goal === "tab_view" && params.tab) {
+    stats.tabViews[params.tab] = Number(stats.tabViews[params.tab] || 0) + 1;
+  } else if (goal === "template_download" && params.id) {
+    stats.downloads[params.id] = Number(stats.downloads[params.id] || 0) + 1;
+  }
+  stats.lastUpdated = new Date().toISOString();
+  writeStorage(STORAGE.analytics, stats);
+}
+
 function trackEvent(goal, params = {}) {
+  recordLocalAnalytics(goal, params);
   const payload = {
+    action: "event",
     event: goal,
     params,
     page: window.location.pathname,
@@ -135,11 +151,13 @@ function trackEvent(goal, params = {}) {
   if (typeof window.ym === "function" && counterId) {
     try { window.ym(counterId, "reachGoal", goal, params); } catch (error) { console.debug("Метрика недоступна", error); }
   }
-  if (CONFIG.ANALYTICS_WEBHOOK_URL) {
-    fetch(CONFIG.ANALYTICS_WEBHOOK_URL, {
+  const targetUrl = CONFIG.ANALYTICS_WEBHOOK_URL || CONFIG.APPS_SCRIPT_URL;
+  if (targetUrl) {
+    const isAppsScript = targetUrl.includes("script.google.com");
+    fetch(targetUrl, {
       method: "POST",
       mode: "cors",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": isAppsScript ? "text/plain;charset=utf-8" : "application/json" },
       body: JSON.stringify(payload),
       keepalive: true
     }).catch((error) => console.debug("Webhook аналитики не принял событие", error));
@@ -149,10 +167,11 @@ function trackEvent(goal, params = {}) {
 async function postWebhook(url, payload) {
   if (!url) return { sent: false, reason: "not_configured" };
   try {
+    const isAppsScript = url.includes("script.google.com");
     const response = await fetch(url, {
       method: "POST",
       mode: "cors",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": isAppsScript ? "text/plain;charset=utf-8" : "application/json" },
       body: JSON.stringify(payload)
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -210,7 +229,10 @@ function openTab(tabName, options = {}) {
   $("#mainNav")?.classList.remove("is-open");
   $("#menuToggle")?.setAttribute("aria-expanded", "false");
   if (!options.keepScroll) window.scrollTo({ top: 0, behavior: "smooth" });
-  if (tab === "support") populateTechnicalContext();
+  if (tab === "support") {
+    populateTechnicalContext();
+    renderStatsSection();
+  }
   trackEvent("tab_view", { tab, label: TAB_LABELS[tab] });
   if (options.updateHash !== false && history.replaceState) {
     history.replaceState(null, "", `#${tab}`);
@@ -219,6 +241,12 @@ function openTab(tabName, options = {}) {
 
 function bindNavigation() {
   document.addEventListener("click", (event) => {
+    const mapButton = event.target.closest("[data-open-map]");
+    if (mapButton) {
+      openTab("campus", { keepScroll: true });
+      requestAnimationFrame(() => $("#campusMapSection")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      return;
+    }
     const tabButton = event.target.closest("[data-tab]");
     if (tabButton) {
       openTab(tabButton.dataset.tab);
@@ -405,7 +433,6 @@ function renderTeachers() {
     const initials = teacher.fullName.split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("");
     const subjects = (teacher.subjects || []).map(escapeHTML).join(", ") || "Дисциплины пока не добавлены.";
     const tips = (teacher.lifehacks || []).length ? `<div class="teacher-tips"><strong>Лайфхаки для студентов</strong><ul>${teacher.lifehacks.map((tip) => `<li>${escapeHTML(tip)}</li>`).join("")}</ul></div>` : "";
-    const official = safeURL(teacher.psuUrl);
     return `<article class="content-card">
       <div class="teacher-head">
         <div class="teacher-photo">${image ? `<img src="${escapeHTML(image)}" alt="Фото: ${escapeHTML(teacher.fullName)}" loading="lazy" onerror="this.parentElement.textContent='${escapeHTML(initials)}'">` : escapeHTML(initials)}</div>
@@ -416,7 +443,7 @@ function renderTeachers() {
       </div>
       <p class="teacher-subjects"><strong>Дисциплины:</strong> ${subjects}</p>
       ${teacher.description ? `<p>${escapeHTML(teacher.description)}</p>` : ""}${tips}
-      <div class="card-link-row">${official ? `<a class="mini-button primary-mini" href="${escapeHTML(official)}" target="_blank" rel="noopener">Справочник ПГНИУ ↗</a>` : `<span class="mini-button">Официальный профиль не добавлен</span>`}<button class="mini-button" data-teacher-tip="${escapeHTML(teacher.fullName)}">Добавить лайфхак</button></div>
+      <div class="card-link-row"><button class="mini-button primary-mini" data-teacher-tip="${escapeHTML(teacher.fullName)}">Добавить лайфхак</button></div>
     </article>`;
   }).join("");
   const tipCards = pendingTips.map((tip) => `<article class="content-card"><div class="card-topline"><span class="card-category">Лайфхак по преподавателю</span><span class="moderation-label">На модерации</span></div><h3>${escapeHTML(tip.title)}</h3><p><strong>К кому относится:</strong> ${escapeHTML(tip.related || "Не указано")}</p><p>${escapeHTML(tip.content)}</p></article>`).join("");
@@ -628,12 +655,13 @@ function bindContributionForm() {
     state.lastContributionPayload = payload;
     contributionForLocalRender(payload);
     trackEvent("content_submission", { type: payload.type });
-    const result = await postWebhook(CONFIG.CONTENT_WEBHOOK_URL, payload);
+    const result = await postWebhook(CONFIG.CONTENT_WEBHOOK_URL || CONFIG.APPS_SCRIPT_URL, payload);
     const status = $("#contributionStatus");
     if (result.sent) setFormStatus(status, "Материал сохранён у тебя и отправлен на модерацию.");
     else if (result.reason === "not_configured") setFormStatus(status, "Сохранено локально. Общая отправка не настроена — скопируй JSON и отправь администратору.");
     else setFormStatus(status, "Сохранено локально, но webhook не ответил. Скопируй JSON и отправь администратору.", true);
     form.reset();
+    renderStatsSection();
   });
   $("#copyContribution")?.addEventListener("click", async () => {
     const payload = state.lastContributionPayload || (form.checkValidity() ? buildContributionPayload(form) : null);
@@ -712,12 +740,13 @@ function bindBugForm() {
     writeStorage(STORAGE.bugReports, reports.slice(0, 100));
     renderBugHistory();
     trackEvent("bug_report_submission", { kind: payload.kind, section: payload.section });
-    const result = await postWebhook(CONFIG.BUG_WEBHOOK_URL, payload);
+    const result = await postWebhook(CONFIG.BUG_WEBHOOK_URL || CONFIG.APPS_SCRIPT_URL, payload);
     if (result.sent) setFormStatus($("#bugStatus"), "Баг-репорт сохранён и отправлен администрации.");
     else if (result.reason === "not_configured") setFormStatus($("#bugStatus"), "Обращение сохранено локально. Webhook не настроен — скопируй текст и отправь администратору.");
     else setFormStatus($("#bugStatus"), "Обращение сохранено локально, но сервер не ответил. Скопируй текст и отправь администратору.", true);
     form.reset();
     $("#technicalContext").value = getTechnicalContext();
+    renderStatsSection();
   });
   $("#copyBugReport")?.addEventListener("click", async () => {
     const payload = state.lastBugPayload || (form.checkValidity() ? buildBugPayload(form) : null);
@@ -861,50 +890,186 @@ function bindShare() {
   $("#shareVK")?.addEventListener("click", () => trackEvent("share_vk"));
 }
 
-/* ------------------------------ Реакции и общие обработчики ------------------------------ */
+/* ------------------------------ Реакции и статистика ------------------------------ */
 const globalLikes = {};
 
 async function loadGlobalLikes() {
-  if (!CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY) return;
-  try {
-    const res = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/reactions?select=key,count`, {
-      headers: {
-        apikey: CONFIG.SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${CONFIG.SUPABASE_ANON_KEY}`
+  if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY) {
+    try {
+      const res = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/reactions?select=key,count`, {
+        headers: {
+          apikey: CONFIG.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${CONFIG.SUPABASE_ANON_KEY}`
+        }
+      });
+      if (res.ok) {
+        const rows = await res.json();
+        rows.forEach((row) => { globalLikes[row.key] = Number(row.count || 0); });
+        return;
       }
-    });
-    if (!res.ok) return;
-    const rows = await res.json();
-    rows.forEach((row) => { globalLikes[row.key] = Number(row.count || 0); });
-  } catch (err) {
-    console.warn("Не удалось загрузить общие лайки:", err);
+    } catch (err) {
+      console.warn("Не удалось загрузить общие лайки из Supabase:", err);
+    }
+  }
+  if (CONFIG.APPS_SCRIPT_URL) {
+    try {
+      const sep = CONFIG.APPS_SCRIPT_URL.includes("?") ? "&" : "?";
+      const res = await fetch(`${CONFIG.APPS_SCRIPT_URL}${sep}action=likes`, { cache: "no-cache" });
+      if (res.ok) {
+        const payload = await res.json();
+        if (payload && payload.likes) {
+          Object.entries(payload.likes).forEach(([k, v]) => { globalLikes[k] = Number(v || 0); });
+        }
+      }
+    } catch (err) {
+      console.warn("Не удалось загрузить общие лайки из Google Apps Script:", err);
+    }
   }
 }
 
 async function syncGlobalLike(key, delta) {
-  if (!CONFIG.SUPABASE_URL || !CONFIG.SUPABASE_ANON_KEY) return;
-  try {
-    const res = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/rpc/bump_reaction`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: CONFIG.SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${CONFIG.SUPABASE_ANON_KEY}`
-      },
-      body: JSON.stringify({ reaction_key: key, delta })
-    });
-    if (res.ok) {
-      const updated = await res.json();
-      if (typeof updated === "number") globalLikes[key] = updated;
+  if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY) {
+    try {
+      const res = await fetch(`${CONFIG.SUPABASE_URL}/rest/v1/rpc/bump_reaction`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          apikey: CONFIG.SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${CONFIG.SUPABASE_ANON_KEY}`
+        },
+        body: JSON.stringify({ reaction_key: key, delta })
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        if (typeof updated === "number") globalLikes[key] = updated;
+        return;
+      }
+    } catch (err) {
+      console.warn("Не удалось обновить лайк в Supabase:", err);
     }
-  } catch (err) {
-    console.warn("Не удалось обновить лайк на сервере:", err);
+  }
+  if (CONFIG.APPS_SCRIPT_URL) {
+    try {
+      const res = await fetch(CONFIG.APPS_SCRIPT_URL, {
+        method: "POST",
+        mode: "cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "like", key, delta })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data?.count === "number") globalLikes[key] = data.count;
+      }
+    } catch (err) {
+      console.warn("Не удалось обновить лайк в Google Apps Script:", err);
+    }
   }
 }
 
 function getLikeCount(key, baseCount = 0, isLikedLocally = false) {
   if (key in globalLikes) return Math.max(0, globalLikes[key]);
   return Number(baseCount || 0) + (isLikedLocally ? 1 : 0);
+}
+
+function collectAnalyticsSnapshot() {
+  const likes = readStorage(STORAGE.likes, {});
+  const analytics = readStorage(STORAGE.analytics, { tabViews: {}, downloads: {}, totalEvents: 0 });
+  const submissions = readStorage(STORAGE.submissions, []);
+  const bugReports = readStorage(STORAGE.bugReports, []);
+
+  const rows = [];
+  allLifehacks().forEach((item) => {
+    const key = `lifehack:${item.id}`;
+    rows.push({
+      type: "Лайфхак",
+      id: item.id,
+      title: item.title,
+      category: item.category || "От студентов",
+      count: getLikeCount(key, item.helpful, Boolean(likes[key]))
+    });
+  });
+  allQuotes().forEach((item) => {
+    const heartKey = `quote-heart:${item.id}`;
+    const fireKey = `quote-fire:${item.id}`;
+    const totalQuote = getLikeCount(heartKey, 0, Boolean(likes[heartKey])) + getLikeCount(fireKey, 0, Boolean(likes[fireKey]));
+    rows.push({
+      type: "Цитата",
+      id: item.id,
+      title: item.quote.slice(0, 72) + (item.quote.length > 72 ? "…" : ""),
+      category: item.attribution || "Архив цитат",
+      count: totalQuote
+    });
+  });
+  rows.sort((a, b) => b.count - a.count);
+
+  const totalLikes = rows.reduce((sum, r) => sum + r.count, 0);
+  const totalTabViews = Object.values(analytics.tabViews || {}).reduce((sum, n) => sum + Number(n || 0), 0);
+  const totalDownloads = Object.values(analytics.downloads || {}).reduce((sum, n) => sum + Number(n || 0), 0);
+
+  return {
+    generatedAt: new Date().toISOString(),
+    mode: CONFIG.APPS_SCRIPT_URL ? "Google Таблица (Apps Script)" : CONFIG.SUPABASE_URL ? "Supabase (общая база)" : "Локальный браузер + CSV",
+    summary: {
+      totalLikes,
+      totalTabViews,
+      totalDownloads,
+      submissionsCount: submissions.length,
+      bugReportsCount: bugReports.length
+    },
+    tabViews: analytics.tabViews || {},
+    downloads: analytics.downloads || {},
+    topItems: rows
+  };
+}
+
+function renderStatsSection() {
+  const grid = $("#statsSummaryGrid");
+  const tableWrap = $("#statsTopTable");
+  const badge = $("#analyticsModeBadge");
+  if (!grid || !tableWrap) return;
+
+  const snap = collectAnalyticsSnapshot();
+  if (badge) badge.textContent = snap.mode;
+
+  grid.innerHTML = [
+    { label: "Лайков поставлено", value: snap.summary.totalLikes },
+    { label: "Просмотров разделов", value: snap.summary.totalTabViews },
+    { label: "Скачиваний шаблонов", value: snap.summary.totalDownloads },
+    { label: "Предложено материалов", value: snap.summary.submissionsCount }
+  ].map((card) => `<div class="stat-card"><span>${escapeHTML(card.label)}</span><strong>${card.value}</strong></div>`).join("");
+
+  const topRows = snap.topItems.slice(0, 10);
+  tableWrap.innerHTML = topRows.length
+    ? `<table class="stats-table"><thead><tr><th>Тип</th><th>Материал</th><th>Категория / автор</th><th>Реакции</th></tr></thead><tbody>${topRows.map((row) => `<tr><td>${escapeHTML(row.type)}</td><td>${escapeHTML(row.title)}</td><td>${escapeHTML(row.category)}</td><td><strong>${row.count}</strong></td></tr>`).join("")}</tbody></table>`
+    : '<p class="muted small">Пока нет реакций. Поставь лайки в разделах «Лайфхаки» или «Цитаты», чтобы увидеть рейтинг.</p>';
+}
+
+function bindStatsExport() {
+  $("#exportStatsCsv")?.addEventListener("click", () => {
+    const snap = collectAnalyticsSnapshot();
+    const lines = [["Тип", "ID", "Название", "Категория / автор", "Реакции"]];
+    snap.topItems.forEach((row) => {
+      lines.push([row.type, row.id, row.title, row.category, String(row.count)].map((cell) => `"${String(cell).replace(/"/g, '""')}"`));
+    });
+    const csv = "\uFEFF" + lines.map((line) => line.join(";")).join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `ipf-stats-${localDateString()}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    showToast("CSV-отчёт скачан");
+    trackEvent("stats_export_csv");
+  });
+
+  $("#copyStatsJson")?.addEventListener("click", async () => {
+    const snap = collectAnalyticsSnapshot();
+    await copyText(JSON.stringify(snap, null, 2), "Сводка статистики скопирована");
+    trackEvent("stats_copy_json");
+  });
 }
 
 function bindReactions() {
@@ -922,12 +1087,121 @@ function bindReactions() {
 
     if (button.dataset.like === "lifehack") renderLifehacks();
     else if (button.dataset.like.startsWith("quote-")) renderQuotes();
+    renderStatsSection();
 
     trackEvent("reaction", { target: button.dataset.like, id: button.dataset.id, active: nowLiked });
     await syncGlobalLike(key, delta);
 
     if (button.dataset.like === "lifehack") renderLifehacks();
     else if (button.dataset.like.startsWith("quote-")) renderQuotes();
+    renderStatsSection();
+  });
+}
+
+function renderCampusMaps() {
+  const buildings = {
+    b2: "Корпус № 2 (им. Е.И. Мешковой) · ул. Генкеля, 7 — Историко-политологический факультет.",
+    b1: "Корпус № 1 (Главный) · ул. Букирева, 15 — Ректорат, научная библиотека, музей истории ПГНИУ.",
+    b5: "Корпус № 5 · Внутри кампуса — Учебные аудитории и переход к главным корпусам.",
+    b6: "Корпус № 6 · Внутри кампуса — Естественнонаучные и общие потоковые лекции.",
+    b7: "Корпус № 7 / ЕНИ · ул. Генкеля, 4 — Естественнонаучный институт.",
+    b8: "Корпус № 8 · ул. Генкеля, 8 — Высотный учебный корпус, столовая и аудитории.",
+    sdk: "СДК ПГНИУ · Студенческий дворец культуры — концерты, посвящение и форумы."
+  };
+  const svgMarkup = `
+    <svg class="campus-svg" viewBox="0 0 640 340" role="img" aria-label="Схема корпусов кампуса ПГНИУ">
+      <rect x="0" y="0" width="640" height="340" rx="12" fill="none"/>
+      <!-- Река Кама -->
+      <path d="M0 32 C180 14, 420 18, 640 36 L640 0 L0 0 Z" fill="#cde1f2" opacity=".75"/>
+      <text x="530" y="20" font-size="11" font-weight="700" fill="#476d8c">р. Кама</text>
+      <!-- Дороги -->
+      <line x1="25" y1="68" x2="615" y2="68" stroke="#d5cfc6" stroke-width="10" stroke-linecap="round"/>
+      <text x="235" y="61" font-size="11" font-weight="700" fill="#6b635b">ул. Генкеля</text>
+      <line x1="25" y1="298" x2="615" y2="298" stroke="#d5cfc6" stroke-width="12" stroke-linecap="round"/>
+      <text x="255" y="317" font-size="11" font-weight="700" fill="#6b635b">ул. Букирева</text>
+      <line x1="575" y1="68" x2="575" y2="298" stroke="#d5cfc6" stroke-width="10"/>
+      <text x="510" y="185" font-size="10" font-weight="700" fill="#6b635b">← к ж/д Пермь-2</text>
+      <!-- Сквер и фонтан -->
+      <rect x="135" y="130" width="320" height="115" rx="22" fill="#e5efe2" stroke="#c5d9bf"/>
+      <circle cx="295" cy="188" r="18" fill="#cde1f2" stroke="#7da7ca" stroke-width="2"/>
+      <text x="295" y="218" text-anchor="middle" font-size="10" font-weight="600" fill="#4f6d51">Сквер и фонтан</text>
+      <!-- Переходы -->
+      <line x1="210" y1="248" x2="365" y2="248" stroke="#b9b0a4" stroke-width="3" stroke-dasharray="4 3"/>
+      <line x1="175" y1="120" x2="175" y2="225" stroke="#b9b0a4" stroke-width="3" stroke-dasharray="4 3"/>
+      <!-- Корпус 2 (ИПФ) -->
+      <g class="map-bldg is-active" data-bldg="b2">
+        <rect x="65" y="88" width="142" height="54" rx="10" fill="#a61b29" stroke="#75121c" stroke-width="2"/>
+        <text x="136" y="112" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">Корпус № 2 (ИПФ)</text>
+        <text x="136" y="129" text-anchor="middle" font-size="10" fill="#ffd9dd">ул. Генкеля, 7</text>
+      </g>
+      <!-- Корпус 8 -->
+      <g class="map-bldg" data-bldg="b8">
+        <rect x="245" y="84" width="110" height="42" rx="9" fill="#ffffff" stroke="#b8b0a6" stroke-width="1.5"/>
+        <text x="300" y="109" text-anchor="middle" font-size="12" font-weight="700" fill="#18181b">Корпус № 8</text>
+      </g>
+      <!-- Корпус 7 / ЕНИ -->
+      <g class="map-bldg" data-bldg="b7">
+        <rect x="382" y="84" width="110" height="42" rx="9" fill="#ffffff" stroke="#b8b0a6" stroke-width="1.5"/>
+        <text x="437" y="109" text-anchor="middle" font-size="12" font-weight="700" fill="#18181b">Корпус № 7 (ЕНИ)</text>
+      </g>
+      <!-- Корпус 5 -->
+      <g class="map-bldg" data-bldg="b5">
+        <rect x="52" y="172" width="76" height="48" rx="9" fill="#ffffff" stroke="#b8b0a6" stroke-width="1.5"/>
+        <text x="90" y="200" text-anchor="middle" font-size="12" font-weight="700" fill="#18181b">Корпус № 5</text>
+      </g>
+      <!-- Корпус 6 -->
+      <g class="map-bldg" data-bldg="b6">
+        <rect x="466" y="165" width="84" height="48" rx="9" fill="#ffffff" stroke="#b8b0a6" stroke-width="1.5"/>
+        <text x="508" y="193" text-anchor="middle" font-size="12" font-weight="700" fill="#18181b">Корпус № 6</text>
+      </g>
+      <!-- Корпус 1 (Главный) -->
+      <g class="map-bldg" data-bldg="b1">
+        <rect x="195" y="232" width="150" height="50" rx="10" fill="#2f5b96" stroke="#1e3d68" stroke-width="1.5"/>
+        <text x="270" y="254" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">Корпус № 1 (Главный)</text>
+        <text x="270" y="270" text-anchor="middle" font-size="10" fill="#d8e7fa">ул. Букирева, 15</text>
+      </g>
+      <!-- СДК -->
+      <g class="map-bldg" data-bldg="sdk">
+        <rect x="372" y="236" width="110" height="44" rx="9" fill="#ffffff" stroke="#b8b0a6" stroke-width="1.5"/>
+        <text x="427" y="262" text-anchor="middle" font-size="12" font-weight="700" fill="#18181b">СДК ПГНИУ</text>
+      </g>
+    </svg>`;
+
+  $$("[data-campus-map]").forEach((container) => {
+    let mode = "scheme";
+    const render = () => {
+      if (mode === "osm") {
+        container.innerHTML = `
+          <div class="campus-map-toolbar">
+            <span>Онлайн-карта OpenStreetMap</span>
+            <button class="mini-button" type="button" data-map-toggle>Показать схему корпусов</button>
+          </div>
+          <iframe src="https://www.openstreetmap.org/export/embed.html?bbox=56.1820%2C58.0058%2C56.1935%2C58.0106&amp;layer=mapnik&amp;marker=58.00865%2C56.18725" title="Онлайн-карта кампуса ПГНИУ" loading="lazy"></iframe>`;
+      } else {
+        container.innerHTML = `
+          <div class="campus-map-toolbar">
+            <span>Нажми на корпус на схеме для подсказки</span>
+            <button class="mini-button" type="button" data-map-toggle>Онлайн-карта (OSM)</button>
+          </div>
+          <div class="campus-svg-wrap">${svgMarkup}</div>
+          <div class="map-info-bar" data-map-info>${buildings.b2}</div>`;
+      }
+    };
+    render();
+    container.addEventListener("click", (event) => {
+      if (event.target.closest("[data-map-toggle]")) {
+        mode = mode === "scheme" ? "osm" : "scheme";
+        render();
+        return;
+      }
+      const bldg = event.target.closest("[data-bldg]");
+      if (bldg) {
+        const key = bldg.dataset.bldg;
+        $$("[data-bldg]", container).forEach((el) => el.classList.toggle("is-active", el === bldg));
+        const info = $("[data-map-info]", container);
+        if (info && buildings[key]) info.textContent = buildings[key];
+      }
+    });
   });
 }
 
@@ -942,6 +1216,7 @@ async function initApp() {
   bindShare();
   bindReactions();
   bindHeaderFooterActions();
+  renderCampusMaps();
   bindBugForm();
   bindContributionForm();
   await loadAllData();
@@ -964,6 +1239,8 @@ async function initApp() {
   renderMilestones();
   renderSubmissionHistory();
   renderBugHistory();
+  bindStatsExport();
+  renderStatsSection();
   trackEvent("site_loaded", { dataFiles: Object.keys(DATA).length });
 }
 
