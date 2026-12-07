@@ -81,7 +81,7 @@ function safeURL(value) {
   if (!value) return "";
   try {
     const url = new URL(value, window.location.href);
-    if (["http:", "https:"].includes(url.protocol)) return url.href;
+    if (["http:", "https:", "file:"].includes(url.protocol)) return url.href;
     return "";
   } catch {
     return "";
@@ -178,16 +178,34 @@ const TAB_LABELS = {
   contribute: "Материалы студентов", support: "Поддержка"
 };
 
+const TAB_GROUPS = {
+  home: "home",
+  lifehacks: "study",
+  templates: "study",
+  glossary: "study",
+  teachers: "people",
+  quotes: "people",
+  campus: "campus",
+  spots: "campus",
+  contribute: "help",
+  support: "help"
+};
+
 function openTab(tabName, options = {}) {
   const tab = TAB_LABELS[tabName] ? tabName : "home";
+  const group = TAB_GROUPS[tab] || "home";
   state.activeTab = tab;
   $$("[data-panel]").forEach((panel) => panel.classList.toggle("is-active", panel.dataset.panel === tab));
-  $$("[data-tab]").forEach((button) => {
-    if (button.classList.contains("nav-link")) {
-      button.classList.toggle("is-active", button.dataset.tab === tab);
-      if (button.dataset.tab === tab) button.setAttribute("aria-current", "page");
-      else button.removeAttribute("aria-current");
-    }
+  $$("[data-group]").forEach((button) => {
+    const active = button.dataset.group === group;
+    button.classList.toggle("is-active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+  $$(".subtab-link[data-tab]").forEach((button) => {
+    const active = button.dataset.tab === tab;
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-selected", String(active));
   });
   $("#mainNav")?.classList.remove("is-open");
   $("#menuToggle")?.setAttribute("aria-expanded", "false");
@@ -389,11 +407,16 @@ function renderTeachers() {
     const tips = (teacher.lifehacks || []).length ? `<div class="teacher-tips"><strong>Лайфхаки для студентов</strong><ul>${teacher.lifehacks.map((tip) => `<li>${escapeHTML(tip)}</li>`).join("")}</ul></div>` : "";
     const official = safeURL(teacher.psuUrl);
     return `<article class="content-card">
-      <div class="teacher-photo">${image ? `<img src="${escapeHTML(image)}" alt="Фото: ${escapeHTML(teacher.fullName)}" loading="lazy" onerror="this.parentElement.textContent='${escapeHTML(initials)}'">` : escapeHTML(initials)}</div>
-      <div class="card-topline"><span class="card-category">${escapeHTML(teacher.department)}</span></div>
-      <h3>${escapeHTML(teacher.fullName)}</h3><p class="teacher-subjects"><strong>Дисциплины:</strong> ${subjects}</p>
-      <p>${escapeHTML(teacher.description || "")}</p>${tips}
-      <div class="card-link-row">${official ? `<a class="mini-button primary-mini" href="${escapeHTML(official)}" target="_blank" rel="noopener">Профиль ПГНИУ ↗</a>` : `<span class="mini-button">Официальный профиль не добавлен</span>`}<button class="mini-button" data-teacher-tip="${escapeHTML(teacher.fullName)}">Добавить лайфхак</button></div>
+      <div class="teacher-head">
+        <div class="teacher-photo">${image ? `<img src="${escapeHTML(image)}" alt="Фото: ${escapeHTML(teacher.fullName)}" loading="lazy" onerror="this.parentElement.textContent='${escapeHTML(initials)}'">` : escapeHTML(initials)}</div>
+        <div class="teacher-head-info">
+          <span class="card-category">${escapeHTML(teacher.department)}</span>
+          <h3>${escapeHTML(teacher.fullName)}</h3>
+        </div>
+      </div>
+      <p class="teacher-subjects"><strong>Дисциплины:</strong> ${subjects}</p>
+      ${teacher.description ? `<p>${escapeHTML(teacher.description)}</p>` : ""}${tips}
+      <div class="card-link-row">${official ? `<a class="mini-button primary-mini" href="${escapeHTML(official)}" target="_blank" rel="noopener">Справочник ПГНИУ ↗</a>` : `<span class="mini-button">Официальный профиль не добавлен</span>`}<button class="mini-button" data-teacher-tip="${escapeHTML(teacher.fullName)}">Добавить лайфхак</button></div>
     </article>`;
   }).join("");
   const tipCards = pendingTips.map((tip) => `<article class="content-card"><div class="card-topline"><span class="card-category">Лайфхак по преподавателю</span><span class="moderation-label">На модерации</span></div><h3>${escapeHTML(tip.title)}</h3><p><strong>К кому относится:</strong> ${escapeHTML(tip.related || "Не указано")}</p><p>${escapeHTML(tip.content)}</p></article>`).join("");
