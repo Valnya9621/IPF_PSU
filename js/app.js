@@ -522,7 +522,11 @@ function renderSpots() {
     const price = item.price === null || item.price === undefined ? "Цена уточняется" : `${Number(item.price).toLocaleString("ru-RU")} ₽`;
     const status = item.isPending ? '<span class="moderation-label">На модерации</span>' : item.isTemplate ? '<span class="moderation-label">Пример · проверить</span>' : "";
     const priceLabel = item.isTemplate && item.price !== null && item.price !== undefined ? `Примерно: ${price}` : price;
-    return `<article class="content-card"><div class="card-illustration" aria-hidden="true">${item.kind === "Кофейня" ? "☕" : item.kind === "Столовая" ? "♨" : "🥪"}</div><div class="card-topline"><span class="card-category">${escapeHTML(item.kind || "Место")}</span>${status}</div><h3>${escapeHTML(item.name)}</h3><p>${escapeHTML(item.description)}</p><div class="card-meta"><strong>${priceLabel}</strong>${item.budget === true ? " · Бюджетно" : ""}</div></article>`;
+    const image = safeURL(item.image);
+    const media = image
+      ? `<img class="card-illustration" src="${escapeHTML(image)}" alt="${escapeHTML(item.name)}" loading="lazy" onerror="this.remove()">`
+      : `<div class="card-illustration" aria-hidden="true">${item.kind === "Кофейня" ? "☕" : item.kind === "Столовая" ? "♨" : "🥪"}</div>`;
+    return `<article class="content-card">${media}<div class="card-topline"><span class="card-category">${escapeHTML(item.kind || "Место")}</span>${status}</div><h3>${escapeHTML(item.name)}</h3><p>${escapeHTML(item.description)}</p><div class="card-meta"><strong>${priceLabel}</strong>${item.budget === true ? " · Бюджетно" : ""}</div></article>`;
   }).join("") : '<div class="empty-state"><strong>Бюджетные варианты ещё не добавлены</strong>Сними фильтр или предложи проверенное место.</div>';
   const wishes = allSpots().flatMap((item) => (item.wishes || []).map((wish) => ({ name: item.name, wish })));
   $("#spotWishes").innerHTML = wishes.length ? wishes.map((entry) => `<div class="wish-item"><strong>${escapeHTML(entry.name)}</strong>${escapeHTML(entry.wish)}</div>`).join("") : '<div class="empty-state">Пожеланий пока нет.</div>';
