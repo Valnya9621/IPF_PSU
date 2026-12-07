@@ -160,7 +160,7 @@ function setTelegramWebhook() {
   if (!TELEGRAM_BOT_TOKEN) {
     throw new Error("Сначала вставь токен от @BotFather в TELEGRAM_BOT_TOKEN!");
   }
-  const url = "https://api.telegram.org/bot" + TELEGRAM_BOT_TOKEN + "/setWebhook?url=" + encodeURIComponent(WEB_APP_URL);
+  const url = "https://api.telegram.org/bot" + TELEGRAM_BOT_TOKEN + "/setWebhook?url=" + encodeURIComponent(WEB_APP_URL) + "&drop_pending_updates=true";
   const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
   Logger.log(res.getContentText());
 }
@@ -382,13 +382,50 @@ function handleTelegramMessage(msg, ss) {
 
 /* ==================== ТОЧКА ВХОДА POST (САЙТ + TELEGRAM) ==================== */
 
+function isDuplicateCacheKey(cacheKey, ttlSeconds) {
+  if (!cacheKey) return false;
+  try {
+    const cache = CacheService.getScriptCache();
+    if (cache.get(cacheKey)) return true;
+    cache.put(cacheKey, "1", ttlSeconds || 3600);
+  } catch (err) {}
+  return false;
+}
+
 function doPost(e) {
+  let data = {};
+  try {
+    const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
+    data = JSON.parse(raw);
+  } catch (parseErr) {
+    return jsonResponse({ ok: false, error: "Invalid JSON" });
+  }
+
+  // Дедупликация входящих обновлений Telegram по update_id (защита от повторных доставок)
+  if (data.update_id !== undefined && isDuplicateCacheKey("tg_upd_" + data.update_id, 21600)) {
+    return jsonResponse({ ok: true, duplicate: true });
+  }
+
+  // Быстрый ответ на /start и /id без блокировки таблицы
+  if (data.message && data.message.text) {
+    const msgText = String(data.message.text).trim();
+    if (msgText.indexOf("/start") === 0 || msgText.indexOf("/id") === 0) {
+      handleTelegramMessage(data.message, null);
+      return jsonResponse({ ok: true });
+    }
+  }
+
+  // Дедупликация заявок и баг-репортов с сайта по id
+  if (data.id && ((data.type && data.title) || (data.kind && data.description))) {
+    if (isDuplicateCacheKey("web_id_" + data.id, 3600)) {
+      return jsonResponse({ ok: true, duplicate: true });
+    }
+  }
+
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     setupSpreadsheet();
-    const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
-    const data = JSON.parse(raw);
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const now = new Date().toISOString();
 
