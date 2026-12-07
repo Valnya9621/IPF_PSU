@@ -1,38 +1,206 @@
 [
   {
-    "id": "teacher-history-template",
-    "fullName": "",
+    "id": "psu-29510",
+    "fullName": "Веревкина Ирина Николаевна",
     "department": "Кафедра истории и археологии",
-    "subjects": [],
-    "psuUrl": "",
-    "photo": "",
-    "description": "Шаблон карточки. Впишите ФИО преподавателя, дисциплины и ссылку на его официальную страницу после проверки на сайте ПГНИУ.",
-    "lifehacks": [],
-    "_template": true,
-    "_comment": "Название кафедры есть в официальном телефонном справочнике ПГНИУ. Не публикуйте карточку, пока не внесены проверенные ФИО, предметы и персональная ссылка."
+    "subjects": [
+      "Основы российской государственности (практ, экзамен)"
+    ],
+    "photo": "assets/img/teachers/IMG_3725_1.jpg",
+    "description": "",
+    "psuUrl": "https://psu.ru/ru/contacts/telefonnyi-spravochnik",
+    "lifehacks": []
   },
   {
-    "id": "teacher-interdisciplinary-template",
-    "fullName": "",
-    "department": "Кафедра междисциплинарных исследований",
-    "subjects": [],
-    "psuUrl": "",
-    "photo": "",
-    "description": "Шаблон карточки. Впишите ФИО преподавателя, дисциплины и ссылку на его официальную страницу после проверки на сайте ПГНИУ.",
-    "lifehacks": [],
-    "_template": true,
-    "_comment": "Название кафедры есть в официальном телефонном справочнике ПГНИУ. Не публикуйте карточку, пока не внесены проверенные ФИО, предметы и персональная ссылка."
+    "id": "psu-43616",
+    "fullName": "Винник Алексей Андреевич",
+    "department": "Кафедра междисциплинарных исторических исследований",
+    "subjects": [
+      "Теоретические основы и методы работы с историческими источниками (практ)"
+    ],
+    "photo": "assets/img/teachers/Винник А.А. фото.jpg",
+    "description": "",
+    "psuUrl": "https://psu.ru/ru/contacts/telefonnyi-spravochnik",
+    "lifehacks": []
   },
   {
-    "id": "teacher-political-science-template",
-    "fullName": "",
-    "department": "Кафедра политических наук",
-    "subjects": [],
-    "psuUrl": "",
-    "photo": "",
-    "description": "Шаблон карточки. Впишите ФИО преподавателя, дисциплины и ссылку на его официальную страницу после проверки на сайте ПГНИУ.",
-    "lifehacks": [],
-    "_template": true,
-    "_comment": "Название кафедры есть в официальном телефонном справочнике ПГНИУ. Не публикуйте карточку, пока не внесены проверенные ФИО, предметы и персональная ссылка."
+    "id": "psu-13398",
+    "fullName": "Гавронина Галина Аркадьевна",
+    "department": "Кафедра физической культуры и спорта",
+    "subjects": [
+      "Прикладная физическая культура (зачет)"
+    ],
+    "photo": "assets/img/teachers/Capture_00001.JPG",
+    "description": "",
+    "psuUrl": "https://psu.ru/ru/contacts/telefonnyi-spravochnik",
+    "lifehacks": []
+  },
+  {
+    "id": "psu-55316",
+    "fullName": "Гущин Валерий Рафаилович",
+    "department": "Кафедра истории и археологии",
+    "subjects": [
+      "Древние цивилизации Востока (лек, экзамен)"
+    ],
+    "photo": "assets/img/teachers/Гущин В.Р..jpeg",
+    "description": "",
+    "psuUrl": "https://psu.ru/ru/contacts/telefonnyi-spravochnik",
+    "lifehacks": []
+  },
+  {
+    "id": "psu-19452",
+    "fullName": "Ехлакова Алина Ринатовна",
+    "department": "Кафедра междисциплинарных исторических исследований",
+    "subjects": [
+      "Промпт-инжиниринг в гуманитарных исследованиях (лек)"
+    ],
+    "photo": "assets/img/teachers/ehlakova.jpg",
+    "description": "",
+    "psuUrl": "https://psu.ru/ru/contacts/telefonnyi-spravochnik",
+    "lifehacks": []
+  },
+  {
+    "id": "psu-17518",
+    "fullName": "Жданова Светлана Юрьевна",
+    "department": "Кафедра психологии развития",
+    "subjects": [
+      "Психология (зачет, лек)"
+    ],
+    "photo": "assets/img/teachers/Capture_00030.JPG",
+    "description": "",
+    "psuUrl": "https://psu.ru/ru/contacts/telefonnyi-spravochnik",
+    "lifehacks": []
+  },
+  {
+    "id": "psu-14606",
+    "fullName": "Заморяхин Алексей Владимирович",
+    "department": "Кафедра истории и археологии",
+    "subjects": [
+      "Древние цивилизации Востока (практ)"
+    ],
+    "photo": "assets/img/teachers/Capture_00041.JPG",
+    "description": "",
+    "psuUrl": "https://psu.ru/ru/contacts/telefonnyi-spravochnik",
+    "lifehacks": []
+  },
+  {
+    "id": "psu-13178",
+    "fullName": "Ланин Дмитрий Владимирович",
+    "department": "Кафедра зоологии позвоночных и экологии",
+    "subjects": [
+      "Безопасность жизнедеятельности с основами медицинских знаний (лек, практ)"
+    ],
+    "photo": "assets/img/teachers/Capture_00029.JPG",
+    "description": "",
+    "psuUrl": "https://psu.ru/ru/contacts/telefonnyi-spravochnik",
+    "lifehacks": []
+  },
+  {
+    "id": "psu-58457",
+    "fullName": "Лещёва Мария Антоновна",
+    "department": "Кафедра психологии развития",
+    "subjects": [
+      "Психология (практ)"
+    ],
+    "photo": "assets/img/teachers/Лещева М.А..jpg",
+    "description": "",
+    "psuUrl": "https://psu.ru/ru/contacts/telefonnyi-spravochnik",
+    "lifehacks": []
+  },
+  {
+    "id": "psu-36516",
+    "fullName": "Лычагина Евгения Леонидовна",
+    "department": "Кафедра истории и археологии",
+    "subjects": [
+      "История первобытности (лек)"
+    ],
+    "photo": "assets/img/teachers/Capture_00004.JPG",
+    "description": "",
+    "psuUrl": "https://psu.ru/ru/contacts/telefonnyi-spravochnik",
+    "lifehacks": []
+  },
+  {
+    "id": "psu-51558",
+    "fullName": "Мазеина Екатерина Александровна",
+    "department": "Кафедра мировой и региональной экономики, экономической теории",
+    "subjects": [
+      "Финансовая грамотность (зачет, лек, практ)"
+    ],
+    "photo": "assets/img/teachers/IMG_0299.jpg",
+    "description": "",
+    "psuUrl": "https://psu.ru/ru/contacts/telefonnyi-spravochnik",
+    "lifehacks": []
+  },
+  {
+    "id": "psu-21041",
+    "fullName": "Маклакова Ольга Анатольевна",
+    "department": "Кафедра микробиологии и иммунологии",
+    "subjects": [
+      "Возрастная анатомия, физиология и гигиена (зачет, лек, практ)"
+    ],
+    "photo": "assets/img/teachers/Capture_04329.JPG",
+    "description": "",
+    "psuUrl": "https://psu.ru/ru/contacts/telefonnyi-spravochnik",
+    "lifehacks": []
+  },
+  {
+    "id": "psu-27541",
+    "fullName": "Мхитарян Людмила Юрьевна",
+    "department": "Кафедра государственного и муниципального управления",
+    "subjects": [
+      "Основы российской государственности (лек)"
+    ],
+    "photo": "assets/img/teachers/Capture_00059.JPG",
+    "description": "",
+    "psuUrl": "https://psu.ru/ru/contacts/telefonnyi-spravochnik",
+    "lifehacks": []
+  },
+  {
+    "id": "psu-16706",
+    "fullName": "Перескоков Михаил Львович",
+    "department": "Кафедра истории и археологии",
+    "subjects": [
+      "Этнология (зачет, лек, практ)"
+    ],
+    "photo": "assets/img/teachers/Capture_00063.JPG",
+    "description": "",
+    "psuUrl": "https://psu.ru/ru/contacts/telefonnyi-spravochnik",
+    "lifehacks": []
+  },
+  {
+    "id": "psu-36996",
+    "fullName": "Ренев Даниил Алексеевич",
+    "department": "Кафедра междисциплинарных исторических исследований",
+    "subjects": [
+      "Промпт-инжиниринг в гуманитарных исследованиях (зачет, лаб)"
+    ],
+    "photo": "assets/img/teachers/Capture_00306.JPG",
+    "description": "",
+    "psuUrl": "https://psu.ru/ru/contacts/telefonnyi-spravochnik",
+    "lifehacks": []
+  },
+  {
+    "id": "psu-50136",
+    "fullName": "Смертин Андрей Романович",
+    "department": "Кафедра истории и археологии",
+    "subjects": [
+      "История первобытности (зачет, практ)"
+    ],
+    "photo": "assets/img/teachers/image.jpeg",
+    "description": "",
+    "psuUrl": "https://psu.ru/ru/contacts/telefonnyi-spravochnik",
+    "lifehacks": []
+  },
+  {
+    "id": "psu-13262",
+    "fullName": "Устюгова Вера Васильевна",
+    "department": "Кафедра междисциплинарных исторических исследований",
+    "subjects": [
+      "Теоретические основы и методы работы с историческими источниками (зачет, лек)"
+    ],
+    "photo": "assets/img/teachers/Устюгова.jpg",
+    "description": "",
+    "psuUrl": "https://psu.ru/ru/contacts/telefonnyi-spravochnik",
+    "lifehacks": []
   }
 ]

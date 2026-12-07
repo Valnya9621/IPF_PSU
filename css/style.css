@@ -222,66 +222,358 @@ body { font-size: 16px; line-height: 1.7; }
 }
 
 
-/* ================= КРАСНАЯ ПАЛИТРА ================= */
+/* ================= ОБНОВЛЁННЫЙ ДИЗАЙН: СОВРЕМЕННЫЙ ШРИФТ, КРАСНАЯ ПАЛИТРА И СПОКОЙНАЯ ВЁРСТКА ================= */
 :root {
-  --bg: #faf7f7;
+  --bg: #f8f8f9;
   --surface: #ffffff;
-  --surface-soft: #fdf2f2;
-  --ink: #241416;
-  --muted: #6e5659;
-  --line: #eedede;
-  --navy: #8f1d28;       /* Основной тёмно-красный (кнопки, лого, акценты) */
-  --navy-2: #b42331;     /* При наведении */
-  --blue: #c82838;       /* Ссылки, иконки, категории */
-  --blue-soft: #fde8ea;  /* Мягкий розовато-красный фон */
-  --gold: #d49b38;
-  --gold-soft: #fbf4e6;
-  --shadow: 0 18px 50px rgba(143, 29, 40, .09);
+  --surface-soft: #f3f2f3;
+  --ink: #18181b;
+  --muted: #63636b;
+  --line: #e6e4e7;
+  --navy: #a61b29;       /* Спокойный академический красный */
+  --navy-2: #8a1521;     /* При наведении */
+  --blue: #b81d2c;       /* Ссылки и акценты */
+  --blue-soft: #fbeef0;  /* Нежный акцентный фон */
+  --gold: #c98a2e;
+  --gold-soft: #fbf5ea;
+  --green: #1f7a5a;
+  --red: #c62828;
+  --shadow: 0 6px 24px rgba(24, 24, 27, .05);
+  --radius: 18px;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 :root[data-theme="dark"] {
-  --bg: #160d0f;
-  --surface: #211417;
-  --surface-soft: #2b191d;
-  --ink: #faf0f1;
-  --muted: #b89da1;
-  --line: #3d2429;
-  --navy: #f26471;
-  --navy-2: #ff828e;
-  --blue: #ff6b78;
-  --blue-soft: #3b1c22;
-  --shadow: 0 18px 50px rgba(0, 0, 0, .35);
+  --bg: #111113;
+  --surface: #1a1a1e;
+  --surface-soft: #232329;
+  --ink: #f4f4f6;
+  --muted: #a1a1aa;
+  --line: #2c2c34;
+  --navy: #e54857;
+  --navy-2: #f26370;
+  --blue: #f05a68;
+  --blue-soft: rgba(229, 72, 87, .14);
+  --gold: #dfb15b;
+  --gold-soft: rgba(223, 177, 91, .14);
+  --shadow: 0 8px 28px rgba(0, 0, 0, .35);
 }
 
+/* Современная типографика */
+body {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 15px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, .brand-copy strong, .quick-card strong, .panel h2 {
+  font-family: "Onest", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  letter-spacing: -.02em;
+}
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
-  outline: 3px solid rgba(200, 40, 56, .35);
+  outline: 2px solid rgba(184, 29, 44, .45);
+  outline-offset: 2px;
 }
 
+/* Более спокойная и воздушная шапка */
+.site-header {
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+}
+.header-inner {
+  min-height: 74px;
+  gap: 20px;
+}
+.brand-mark {
+  border-radius: 12px;
+  font-family: "Onest", sans-serif;
+}
+.nav-link {
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  transition: background .15s ease, color .15s ease;
+}
+.nav-link:hover {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+.nav-link.is-active {
+  background: var(--blue-soft);
+  color: var(--navy);
+}
+
+/* Кнопки без лишней агрессии */
+.button {
+  border-radius: 11px;
+  font-weight: 600;
+  transition: transform .15s ease, background .15s ease, border-color .15s ease;
+}
+.button:hover {
+  transform: translateY(-1px);
+}
 .button-primary {
-  box-shadow: 0 8px 22px rgba(143, 29, 40, .22);
+  background: var(--navy);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(166, 27, 41, .2);
+}
+.button-primary:hover {
+  background: var(--navy-2);
+  color: #ffffff;
+}
+.button-quiet {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+.button-quiet:hover {
+  background: var(--blue-soft);
+  color: var(--navy);
 }
 
+/* Убираем визуальный шум в главном баннере (Hero) */
 .hero {
-  background: linear-gradient(120deg, #4a0e15, #8f1d28 68%, #b83240);
+  grid-template-columns: 1.25fr .75fr;
+  min-height: 360px;
+  border-radius: 24px;
+  background: linear-gradient(135deg, #2b0b10 0%, #6e1420 55%, #9e1b29 100%);
+  box-shadow: 0 12px 36px rgba(110, 20, 32, .16);
 }
-.hero h1 span { color: #ffccd1; }
-.hero-copy > p { color: #f5dadd; }
-.hero-note { color: #e8bfc4; }
+.hero-copy {
+  padding: 48px 36px 48px 52px;
+}
+.eyebrow {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+.hero .eyebrow {
+  color: rgba(255, 255, 255, .72);
+}
+.hero h1 {
+  margin: 12px 0 16px;
+  font-size: clamp(30px, 3.8vw, 46px);
+  line-height: 1.15;
+  letter-spacing: -.03em;
+}
+.hero h1 span {
+  color: #ffcbd1;
+}
+.hero-copy > p {
+  color: rgba(255, 255, 255, .86);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.hero-note {
+  color: rgba(255, 255, 255, .68);
+  font-size: 12px;
+}
 .hero-art {
-  background: radial-gradient(ellipse at 60% 48%, rgba(255, 130, 145, .28), transparent 58%);
+  min-height: 320px;
+  background: radial-gradient(circle at 55% 55%, rgba(255, 180, 188, .18), transparent 62%);
 }
-.building-door { background: #6b1d26; }
-.hero-card span { color: #f5c6cb; }
+/* Скрываем лишние вращающиеся орбиты, стикеры и штампы, от которых разбегаются глаза */
+.hero-orbit,
+.hero-card,
+.hero-stamp {
+  display: none !important;
+}
+.hero-building {
+  bottom: 42px;
+  opacity: .95;
+  filter: drop-shadow(0 16px 24px rgba(0, 0, 0, .25));
+}
+.building-door {
+  background: #5c141c;
+}
 
-.quick-card:hover { border-color: #e5a3aa; }
+/* Больше воздуха, меньше визуального шума в карточках и сетках */
+.tab-panel {
+  padding: 40px 0 84px;
+}
+.home-grid {
+  gap: 20px;
+  margin-top: 24px;
+}
+.panel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+.quote-of-day-panel, .welcome-panel {
+  min-height: 0;
+  padding: 28px 30px;
+}
+.quote-of-day-panel blockquote {
+  border-left: 3px solid var(--navy);
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 600;
+}
+.pill-soft {
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-weight: 600;
+}
+.quick-section {
+  margin-top: 52px;
+}
+.section-heading {
+  margin-bottom: 22px;
+}
+.quick-grid {
+  gap: 16px;
+}
+.quick-card {
+  min-height: 124px;
+  padding: 22px 24px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  box-shadow: none;
+  transition: border-color .16s ease, transform .16s ease, box-shadow .16s ease;
+}
+.quick-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--navy) 45%, var(--line));
+  box-shadow: var(--shadow);
+}
+.quick-card-accent {
+  background: var(--blue-soft);
+  border-color: color-mix(in srgb, var(--navy) 22%, var(--line));
+}
+.quick-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+}
+.page-heading {
+  margin: 0 0 28px;
+}
+.page-heading h1 {
+  font-size: clamp(28px, 3.6vw, 40px);
+  letter-spacing: -.03em;
+}
+.filter-bar {
+  margin-bottom: 24px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  box-shadow: none;
+}
+.card-grid {
+  gap: 20px;
+}
+.content-card {
+  padding: 24px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.content-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--navy) 35%, var(--line));
+  box-shadow: var(--shadow);
+}
+.content-card h3 {
+  font-size: 17px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.content-card p {
+  font-size: 14px;
+  line-height: 1.65;
+}
+.card-illustration {
+  height: 76px;
+  margin: -24px -24px 18px;
+  border-radius: 16px 16px 0 0;
+  background: var(--surface-soft);
+  color: var(--navy);
+  font-size: 22px;
+}
+.moderation-label {
+  background: var(--gold-soft);
+  color: #9a681c;
+}
 
+/* Карточки преподавателей: аккуратные портретные фото без обрезки лица */
+.teacher-photo {
+  width: 72px;
+  height: 72px;
+  margin-bottom: 14px;
+  border-radius: 16px;
+  background: var(--blue-soft);
+  color: var(--navy);
+  border: 1px solid var(--line);
+}
+.teacher-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+
+/* Цитата дня */
 .quote-feature {
-  background: linear-gradient(110deg, #63131c, #9e212e);
+  background: linear-gradient(125deg, #3a0d14, #871825);
+  border: 0;
 }
-.quote-feature .quote-byline { color: #f0c2c7; }
+.quote-feature::after {
+  opacity: .5;
+}
+.quote-feature .eyebrow {
+  color: #f8c6cc;
+}
+.quote-feature .quote-byline {
+  color: rgba(255, 255, 255, .78);
+}
+.quote-card blockquote {
+  color: var(--ink);
+  font-weight: 600;
+}
 
-.site-footer { background: #360c11; }
-.footer-brand .brand-mark { color: #360c11; }
-.footer-brand p { color: #d6aeb3; }
-.footer-link { color: #e6c3c7; }
-.footer-bottom { color: #b5888e; }
+/* Уведомления и кампус */
+.notice {
+  border-radius: 12px;
+  padding: 14px 18px;
+  margin-bottom: 22px;
+}
+.campus-illustration {
+  background: linear-gradient(140deg, #f3e4e6, #f8efe6);
+}
+.campus-sun { background: #e0a458; }
+.campus-tower { background: linear-gradient(90deg, #6e353c, #8c4a52); }
+.campus-wing { background: repeating-linear-gradient(90deg, #c29da1 0 14px, #e3cfd1 14px 23px); }
+.resource-card {
+  padding: 20px;
+  transition: border-color .15s ease, transform .15s ease;
+}
+.resource-card:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--navy) 40%, var(--line));
+  text-decoration: none;
+}
+
+/* Футер */
+.site-footer {
+  background: #1f0a0e;
+  padding: 36px max(22px, calc((100% - 1180px)/2)) 22px;
+}
+.footer-brand .brand-mark {
+  background: #ffffff;
+  color: #1f0a0e;
+}
+.footer-brand p { color: #cbb6ba; }
+.footer-link { color: #e2d2d5; }
+.footer-bottom { color: #9c8287; }
+
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; }
+  .hero-copy { padding: 36px 28px; }
+  .hero-art { display: none; }
+}
+@media (max-width: 640px) {
+  .hero-copy { padding: 28px 22px; }
+  .content-card { padding: 20px; }
+  .card-illustration { margin: -20px -20px 16px; }
+}
