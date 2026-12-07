@@ -86,7 +86,7 @@
         <div class="section-heading"><div><span class="eyebrow">РАЗДЕЛЫ</span><h2>Куда заглянуть?</h2></div><p>Всё сгруппировано по 4 простым разделам.</p></div>
         <div class="quick-grid">
           <button class="quick-card" data-tab="lifehacks"><span class="quick-icon">✦</span><strong>Учёба</strong><small>Лайфхаки, шаблоны работ и словарик первокурсника</small><span class="quick-arrow">↗</span></button>
-          <button class="quick-card" data-tab="teachers"><span class="quick-icon">◉</span><strong>Преподаватели и цитаты</strong><small>Кафедры, дисциплины и архив фраз</small><span class="quick-arrow">↗</span></button>
+          <button class="quick-card" data-tab="teachers"><span class="quick-icon">◉</span><strong>Преподаватели</strong><small>Кафедры, дисциплины и советы студентов</small><span class="quick-arrow">↗</span></button>
           <button class="quick-card" data-tab="campus"><span class="quick-icon">⌖</span><strong>Кампус и еда</strong><small>Полезные ссылки, FAQ и где перекусить</small><span class="quick-arrow">↗</span></button>
           <button class="quick-card quick-card-accent" data-tab="contribute"><span class="quick-icon">＋</span><strong>Помощь и материалы</strong><small>Поделись советом или сообщи об ошибке</small><span class="quick-arrow">↗</span></button>
         </div>
@@ -166,10 +166,6 @@
 
     <!-- ==================== ПРЕПОДАВАТЕЛИ ==================== -->
     <section class="tab-panel" id="tab-teachers" data-panel="teachers">
-      <div class="subtab-bar" role="tablist" aria-label="Подразделы преподавателей">
-        <button class="subtab-link is-active" data-tab="teachers" role="tab" aria-selected="true">Преподаватели</button>
-        <button class="subtab-link" data-tab="quotes" role="tab" aria-selected="false">Цитаты</button>
-      </div>
       <div class="page-heading"><div><span class="eyebrow">ЛЮДИ И КАФЕДРЫ</span><h1>Преподаватели <span>ИПФ.</span></h1><p>Кафедры, дисциплины и полезные советы от студентов.</p></div><button class="button button-primary" data-prefill-teacher>＋ Добавить лайфхак</button></div>
       <div class="notice notice-blue"><strong>Источники:</strong> данные сверяются с <a href="https://psu.ru/contacts/" target="_blank" rel="noopener">разделом «Контакты» сайта ПГНИУ</a> и ЕТИС.</div>
       <div class="filter-bar"><label class="field-label">Кафедра<select id="teacherDepartment"><option value="all">Все кафедры</option></select></label><label class="search-field"><span>⌕</span><input id="teacherSearch" type="search" placeholder="Поиск по ФИО или предмету..."></label></div>
@@ -178,10 +174,7 @@
 
     <!-- ==================== ЦИТАТЫ ==================== -->
     <section class="tab-panel" id="tab-quotes" data-panel="quotes">
-      <div class="subtab-bar" role="tablist" aria-label="Подразделы преподавателей">
-        <button class="subtab-link" data-tab="teachers" role="tab" aria-selected="false">Преподаватели</button>
-        <button class="subtab-link is-active" data-tab="quotes" role="tab" aria-selected="true">Цитаты</button>
-      </div>
+      <div style="margin-bottom: 18px;"><button class="mini-button" type="button" data-tab="home">← На главную</button></div>
       <div class="page-heading"><div><span class="eyebrow">НЕБОЛЬШАЯ ПОДДЕРЖКА</span><h1>Цитаты <span>и вайб преподавателей.</span></h1><p>Архив добрых мыслей, учебных напоминаний и фраз, которыми делятся студенты.</p></div><button class="button button-primary" data-prefill-quote>＋ Предложить цитату</button></div>
       <article class="quote-feature panel"><span class="eyebrow">ЦИТАТА ДНЯ</span><div id="dailyQuote"><p>Загружаем...</p></div><div class="quote-byline" id="dailyQuoteByline"></div></article>
       <div class="section-heading compact-heading"><div><span class="eyebrow">АРХИВ</span><h2>Все опубликованные цитаты</h2></div><span class="muted" id="quoteCount"></span></div>

@@ -203,7 +203,7 @@ const TAB_GROUPS = {
   templates: "study",
   glossary: "study",
   teachers: "people",
-  quotes: "people",
+  quotes: "home",
   campus: "campus",
   spots: "campus",
   contribute: "help",
