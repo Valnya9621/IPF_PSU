@@ -1202,13 +1202,13 @@ function renderCampusMaps() {
           <div class="campus-map-toolbar">
             <span>Схема корпусов ПГНИУ</span>
             <div class="campus-map-tools">
-              <a class="mini-button" href="assets/img/psu/campus-map.jpg" target="_blank" rel="noopener">Полный размер ↗</a>
+              <a class="mini-button" href="assets/img/psu/campus-map.jpg?v=6" target="_blank" rel="noopener">Полный размер ↗</a>
               <button class="mini-button" type="button" data-map-toggle>Онлайн-карта (OSM)</button>
             </div>
           </div>
           <div class="campus-map-img-wrap">
-            <a class="campus-map-link" href="assets/img/psu/campus-map.jpg" target="_blank" rel="noopener" title="Открыть карту в полном размере">
-              <img class="campus-map-img" src="assets/img/psu/campus-map.jpg" alt="Карта корпусов кампуса ПГНИУ (ул. Букирева, Генкеля, Дзержинского, Данщина)" loading="lazy">
+            <a class="campus-map-link" href="assets/img/psu/campus-map.jpg?v=6" target="_blank" rel="noopener" title="Открыть карту в полном размере">
+              <img class="campus-map-img" src="assets/img/psu/campus-map.jpg?v=6" alt="Карта корпусов кампуса ПГНИУ (ул. Букирева, Генкеля, Дзержинского, Данщина)" loading="lazy">
             </a>
           </div>
           <div class="map-info-bar">Красными стрелками показаны входы в корпуса и на территорию кампуса. Корпус № 2 (ИПФ) — ул. Генкеля, 7.</div>`;
