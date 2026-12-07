@@ -1196,6 +1196,7 @@ img.card-illustration {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--line);
@@ -1206,29 +1207,31 @@ img.card-illustration {
   font-weight: 600;
   color: var(--muted);
 }
-.campus-svg-wrap {
+.campus-map-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.campus-map-img-wrap {
   flex: 1;
-  padding: 10px;
+  padding: 12px;
   display: grid;
   place-items: center;
-  background: #f9f6f0;
+  background: #ffffff;
 }
-:root[data-theme="dark"] .campus-svg-wrap {
+:root[data-theme="dark"] .campus-map-img-wrap {
   background: #17171c;
 }
-.campus-svg {
+.campus-map-link {
+  display: block;
+  width: 100%;
+}
+.campus-map-img {
   width: 100%;
   height: auto;
-  max-height: 350px;
   display: block;
-}
-.map-bldg {
-  cursor: pointer;
-  transition: opacity .15s ease, transform .15s ease;
-}
-.map-bldg:hover rect, .map-bldg.is-active rect {
-  stroke: #a61b29;
-  stroke-width: 2.5;
+  border-radius: 10px;
+  object-fit: contain;
 }
 .map-info-bar {
   padding: 11px 16px;

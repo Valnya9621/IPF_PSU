@@ -1099,74 +1099,6 @@ function bindReactions() {
 }
 
 function renderCampusMaps() {
-  const buildings = {
-    b2: "Корпус № 2 (им. Е.И. Мешковой) · ул. Генкеля, 7 — Историко-политологический факультет.",
-    b1: "Корпус № 1 (Главный) · ул. Букирева, 15 — Ректорат, научная библиотека, музей истории ПГНИУ.",
-    b5: "Корпус № 5 · Внутри кампуса — Учебные аудитории и переход к главным корпусам.",
-    b6: "Корпус № 6 · Внутри кампуса — Естественнонаучные и общие потоковые лекции.",
-    b7: "Корпус № 7 / ЕНИ · ул. Генкеля, 4 — Естественнонаучный институт.",
-    b8: "Корпус № 8 · ул. Генкеля, 8 — Высотный учебный корпус, столовая и аудитории.",
-    sdk: "СДК ПГНИУ · Студенческий дворец культуры — концерты, посвящение и форумы."
-  };
-  const svgMarkup = `
-    <svg class="campus-svg" viewBox="0 0 640 340" role="img" aria-label="Схема корпусов кампуса ПГНИУ">
-      <rect x="0" y="0" width="640" height="340" rx="12" fill="none"/>
-      <!-- Река Кама -->
-      <path d="M0 32 C180 14, 420 18, 640 36 L640 0 L0 0 Z" fill="#cde1f2" opacity=".75"/>
-      <text x="530" y="20" font-size="11" font-weight="700" fill="#476d8c">р. Кама</text>
-      <!-- Дороги -->
-      <line x1="25" y1="68" x2="615" y2="68" stroke="#d5cfc6" stroke-width="10" stroke-linecap="round"/>
-      <text x="235" y="61" font-size="11" font-weight="700" fill="#6b635b">ул. Генкеля</text>
-      <line x1="25" y1="298" x2="615" y2="298" stroke="#d5cfc6" stroke-width="12" stroke-linecap="round"/>
-      <text x="255" y="317" font-size="11" font-weight="700" fill="#6b635b">ул. Букирева</text>
-      <line x1="575" y1="68" x2="575" y2="298" stroke="#d5cfc6" stroke-width="10"/>
-      <text x="510" y="185" font-size="10" font-weight="700" fill="#6b635b">← к ж/д Пермь-2</text>
-      <!-- Сквер и фонтан -->
-      <rect x="135" y="130" width="320" height="115" rx="22" fill="#e5efe2" stroke="#c5d9bf"/>
-      <circle cx="295" cy="188" r="18" fill="#cde1f2" stroke="#7da7ca" stroke-width="2"/>
-      <text x="295" y="218" text-anchor="middle" font-size="10" font-weight="600" fill="#4f6d51">Сквер и фонтан</text>
-      <!-- Переходы -->
-      <line x1="210" y1="248" x2="365" y2="248" stroke="#b9b0a4" stroke-width="3" stroke-dasharray="4 3"/>
-      <line x1="175" y1="120" x2="175" y2="225" stroke="#b9b0a4" stroke-width="3" stroke-dasharray="4 3"/>
-      <!-- Корпус 2 (ИПФ) -->
-      <g class="map-bldg is-active" data-bldg="b2">
-        <rect x="65" y="88" width="142" height="54" rx="10" fill="#a61b29" stroke="#75121c" stroke-width="2"/>
-        <text x="136" y="112" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">Корпус № 2 (ИПФ)</text>
-        <text x="136" y="129" text-anchor="middle" font-size="10" fill="#ffd9dd">ул. Генкеля, 7</text>
-      </g>
-      <!-- Корпус 8 -->
-      <g class="map-bldg" data-bldg="b8">
-        <rect x="245" y="84" width="110" height="42" rx="9" fill="#ffffff" stroke="#b8b0a6" stroke-width="1.5"/>
-        <text x="300" y="109" text-anchor="middle" font-size="12" font-weight="700" fill="#18181b">Корпус № 8</text>
-      </g>
-      <!-- Корпус 7 / ЕНИ -->
-      <g class="map-bldg" data-bldg="b7">
-        <rect x="382" y="84" width="110" height="42" rx="9" fill="#ffffff" stroke="#b8b0a6" stroke-width="1.5"/>
-        <text x="437" y="109" text-anchor="middle" font-size="12" font-weight="700" fill="#18181b">Корпус № 7 (ЕНИ)</text>
-      </g>
-      <!-- Корпус 5 -->
-      <g class="map-bldg" data-bldg="b5">
-        <rect x="52" y="172" width="76" height="48" rx="9" fill="#ffffff" stroke="#b8b0a6" stroke-width="1.5"/>
-        <text x="90" y="200" text-anchor="middle" font-size="12" font-weight="700" fill="#18181b">Корпус № 5</text>
-      </g>
-      <!-- Корпус 6 -->
-      <g class="map-bldg" data-bldg="b6">
-        <rect x="466" y="165" width="84" height="48" rx="9" fill="#ffffff" stroke="#b8b0a6" stroke-width="1.5"/>
-        <text x="508" y="193" text-anchor="middle" font-size="12" font-weight="700" fill="#18181b">Корпус № 6</text>
-      </g>
-      <!-- Корпус 1 (Главный) -->
-      <g class="map-bldg" data-bldg="b1">
-        <rect x="195" y="232" width="150" height="50" rx="10" fill="#2f5b96" stroke="#1e3d68" stroke-width="1.5"/>
-        <text x="270" y="254" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">Корпус № 1 (Главный)</text>
-        <text x="270" y="270" text-anchor="middle" font-size="10" fill="#d8e7fa">ул. Букирева, 15</text>
-      </g>
-      <!-- СДК -->
-      <g class="map-bldg" data-bldg="sdk">
-        <rect x="372" y="236" width="110" height="44" rx="9" fill="#ffffff" stroke="#b8b0a6" stroke-width="1.5"/>
-        <text x="427" y="262" text-anchor="middle" font-size="12" font-weight="700" fill="#18181b">СДК ПГНИУ</text>
-      </g>
-    </svg>`;
-
   $$("[data-campus-map]").forEach((container) => {
     let mode = "scheme";
     const render = () => {
@@ -1180,11 +1112,18 @@ function renderCampusMaps() {
       } else {
         container.innerHTML = `
           <div class="campus-map-toolbar">
-            <span>Нажми на корпус на схеме для подсказки</span>
-            <button class="mini-button" type="button" data-map-toggle>Онлайн-карта (OSM)</button>
+            <span>Схема корпусов ПГНИУ</span>
+            <div class="campus-map-tools">
+              <a class="mini-button" href="assets/img/psu/campus-map.jpg" target="_blank" rel="noopener">Полный размер ↗</a>
+              <button class="mini-button" type="button" data-map-toggle>Онлайн-карта (OSM)</button>
+            </div>
           </div>
-          <div class="campus-svg-wrap">${svgMarkup}</div>
-          <div class="map-info-bar" data-map-info>${buildings.b2}</div>`;
+          <div class="campus-map-img-wrap">
+            <a class="campus-map-link" href="assets/img/psu/campus-map.jpg" target="_blank" rel="noopener" title="Открыть карту в полном размере">
+              <img class="campus-map-img" src="assets/img/psu/campus-map.jpg" alt="Карта корпусов кампуса ПГНИУ (ул. Букирева, Генкеля, Дзержинского, Данщина)" loading="lazy">
+            </a>
+          </div>
+          <div class="map-info-bar">Красными стрелками показаны входы в корпуса и на территорию кампуса. Корпус № 2 (ИПФ) — ул. Генкеля, 7.</div>`;
       }
     };
     render();
@@ -1192,14 +1131,6 @@ function renderCampusMaps() {
       if (event.target.closest("[data-map-toggle]")) {
         mode = mode === "scheme" ? "osm" : "scheme";
         render();
-        return;
-      }
-      const bldg = event.target.closest("[data-bldg]");
-      if (bldg) {
-        const key = bldg.dataset.bldg;
-        $$("[data-bldg]", container).forEach((el) => el.classList.toggle("is-active", el === bldg));
-        const info = $("[data-map-info]", container);
-        if (info && buildings[key]) info.textContent = buildings[key];
       }
     });
   });
