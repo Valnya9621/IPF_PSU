@@ -12,7 +12,7 @@ const CONFIG = {
   YM_COUNTER_ID: null,             // ID счётчика Яндекс.Метрики; оставь null, если Метрика не включена
   SUPABASE_URL: "",                // URL проекта Supabase для общих лайков (например, "https://xxxxx.supabase.co")
   SUPABASE_ANON_KEY: "",           // Публичный ключ (anon public) из настроек Supabase
-  ADMIN_TG_USERNAME: "your_admin_username", // замените на username администратора без @
+  ADMIN_TG_USERNAME: "gbelg", // Telegram username администратора без @
   SITE_TITLE: "Навигатор первокурсника ИПФ ПГНИУ",
   SHARE_TEXT: "Полезный навигатор для первокурсников ИПФ ПГНИУ: лайфхаки, шаблоны, словарик и полезные ссылки.",
   QR_SCRIPT_URL: "https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"
@@ -138,6 +138,10 @@ function recordLocalAnalytics(goal, params = {}) {
 
 function trackEvent(goal, params = {}) {
   recordLocalAnalytics(goal, params);
+  if (REMOTE_STATS) {
+    if (goal === "tab_view" || goal === "site_loaded") REMOTE_STATS.totalViews = Number(REMOTE_STATS.totalViews || 0) + 1;
+    else if (goal === "template_download") REMOTE_STATS.totalDownloads = Number(REMOTE_STATS.totalDownloads || 0) + 1;
+  }
   const payload = {
     action: "event",
     event: goal,
@@ -185,6 +189,8 @@ async function postWebhook(url, payload) {
 const REMOTE_APPROVED = [];
 const REMOTE_SUBMISSION_STATUSES = {};
 const REMOTE_BUG_STATUSES = {};
+let REMOTE_STATS = null;
+let lastRemoteSyncAt = 0;
 
 function getApprovedItems(type) {
   return REMOTE_APPROVED.filter((item) => item.type === type);
@@ -260,6 +266,9 @@ function openTab(tabName, options = {}) {
   if (tab === "home") renderStatsSection();
   if (tab === "contribute") updateContributionFormFields();
   trackEvent("tab_view", { tab, label: TAB_LABELS[tab] });
+  if (["home", "lifehacks", "quotes", "contribute", "support"].includes(tab)) {
+    refreshRemoteDataIfStale();
+  }
   if (options.updateHash !== false && history.replaceState) {
     history.replaceState(null, "", `#${tab}`);
   }
@@ -343,8 +352,9 @@ function renderLifehacks() {
     const liked = Boolean(likes[`lifehack:${item.id}`]);
     const count = getLikeCount(`lifehack:${item.id}`, item.helpful, liked);
     const image = safeURL(item.image);
+    const imgPos = item.imagePosition ? ` style="object-position: ${escapeHTML(item.imagePosition)};"` : "";
     return `<article class="content-card">
-      ${image ? `<img class="card-illustration" src="${escapeHTML(image)}" alt="" loading="lazy" onerror="this.remove()">` : `<div class="card-illustration" aria-hidden="true">✦</div>`}
+      ${image ? `<img class="card-illustration" src="${escapeHTML(image)}" alt="" loading="lazy"${imgPos} onerror="this.remove()">` : `<div class="card-illustration" aria-hidden="true">✦</div>`}
       <div class="card-topline"><span class="card-category">${escapeHTML(item.category || "От студентов")}</span>${addPendingBadge(item.isPending, item)}</div>
       <h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.content)}</p>
       <div class="card-meta">${escapeHTML(item.author || "Студенческая подборка")}${item.createdAt ? ` · ${escapeHTML(item.createdAt)}` : ""}</div>
@@ -883,6 +893,7 @@ function bindContributionForm() {
     const payload = buildContributionPayload(form);
     state.lastContributionPayload = payload;
     contributionForLocalRender(payload);
+    if (REMOTE_STATS) REMOTE_STATS.totalSubmissions = Number(REMOTE_STATS.totalSubmissions || 0) + 1;
     trackEvent("content_submission", { type: payload.type });
     const result = await postWebhook(CONFIG.CONTENT_WEBHOOK_URL || CONFIG.APPS_SCRIPT_URL, payload);
     if (result.sent) setFormStatus(status, "Отправлено в Telegram-бот на проверку! Статус обновится в списке справа.");
@@ -1103,11 +1114,20 @@ async function loadGlobalLikes() {
   if (CONFIG.APPS_SCRIPT_URL) {
     try {
       const sep = CONFIG.APPS_SCRIPT_URL.includes("?") ? "&" : "?";
-      let res = await fetch(`${CONFIG.APPS_SCRIPT_URL}${sep}action=public`, { cache: "no-cache" });
+      const bust = Date.now();
+      let res = await fetch(`${CONFIG.APPS_SCRIPT_URL}${sep}action=public&_t=${bust}`);
       if (res.ok) {
         const payload = await res.json();
         if (payload && payload.likes) {
           Object.entries(payload.likes).forEach(([k, v]) => { globalLikes[k] = Number(v || 0); });
+        }
+        if (payload && payload.stats && typeof payload.stats === "object") {
+          REMOTE_STATS = {
+            totalLikes: Number(payload.stats.totalLikes || 0),
+            totalViews: Number(payload.stats.totalViews || 0),
+            totalDownloads: Number(payload.stats.totalDownloads || 0),
+            totalSubmissions: Number(payload.stats.totalSubmissions || 0)
+          };
         }
         if (payload && Array.isArray(payload.approved)) {
           REMOTE_APPROVED.splice(0, REMOTE_APPROVED.length, ...payload.approved);
@@ -1118,19 +1138,32 @@ async function loadGlobalLikes() {
         if (payload && payload.bugStatuses) {
           Object.assign(REMOTE_BUG_STATUSES, payload.bugStatuses);
         }
-        if (payload && payload.likes) return;
+        lastRemoteSyncAt = Date.now();
+        if (payload && (payload.likes || payload.stats)) return;
       }
-      res = await fetch(`${CONFIG.APPS_SCRIPT_URL}${sep}action=likes`, { cache: "no-cache" });
+      res = await fetch(`${CONFIG.APPS_SCRIPT_URL}${sep}action=likes&_t=${bust}`);
       if (res.ok) {
         const payload = await res.json();
         if (payload && payload.likes) {
           Object.entries(payload.likes).forEach(([k, v]) => { globalLikes[k] = Number(v || 0); });
+          lastRemoteSyncAt = Date.now();
         }
       }
     } catch (err) {
       console.warn("Не удалось загрузить общие данные из Google Apps Script:", err);
     }
   }
+}
+
+async function refreshRemoteDataIfStale() {
+  if (!CONFIG.APPS_SCRIPT_URL && !CONFIG.SUPABASE_URL) return;
+  if (Date.now() - lastRemoteSyncAt < 15000) return;
+  await loadGlobalLikes();
+  renderLifehacks();
+  renderQuotes();
+  renderSubmissionHistory();
+  renderBugHistory();
+  renderStatsSection();
 }
 
 async function syncGlobalLike(key, delta) {
@@ -1208,22 +1241,20 @@ function collectAnalyticsSnapshot() {
   });
   rows.sort((a, b) => b.count - a.count);
 
-  const totalLikes = rows.reduce((sum, r) => sum + r.count, 0);
-  const totalTabViews = Object.values(analytics.tabViews || {}).reduce((sum, n) => sum + Number(n || 0), 0);
-  const totalDownloads = Object.values(analytics.downloads || {}).reduce((sum, n) => sum + Number(n || 0), 0);
+  const visibleLikes = rows.reduce((sum, r) => sum + r.count, 0);
+  const localTabViews = Object.values(analytics.tabViews || {}).reduce((sum, n) => sum + Number(n || 0), 0);
+  const localDownloads = Object.values(analytics.downloads || {}).reduce((sum, n) => sum + Number(n || 0), 0);
+  const remoteLikes = REMOTE_STATS ? Number(REMOTE_STATS.totalLikes || 0) : Object.values(globalLikes).reduce((s, n) => s + Number(n || 0), 0);
 
   return {
     generatedAt: new Date().toISOString(),
-    mode: CONFIG.APPS_SCRIPT_URL ? "Google Таблица (Apps Script)" : CONFIG.SUPABASE_URL ? "Supabase (общая база)" : "Локальный браузер + CSV",
     summary: {
-      totalLikes,
-      totalTabViews,
-      totalDownloads,
-      submissionsCount: submissions.length,
+      totalLikes: Math.max(visibleLikes, remoteLikes),
+      totalTabViews: REMOTE_STATS ? Number(REMOTE_STATS.totalViews || 0) : localTabViews,
+      totalDownloads: REMOTE_STATS ? Number(REMOTE_STATS.totalDownloads || 0) : localDownloads,
+      submissionsCount: REMOTE_STATS ? Math.max(Number(REMOTE_STATS.totalSubmissions || 0), submissions.length) : submissions.length,
       bugReportsCount: bugReports.length
     },
-    tabViews: analytics.tabViews || {},
-    downloads: analytics.downloads || {},
     topItems: rows
   };
 }
@@ -1231,51 +1262,21 @@ function collectAnalyticsSnapshot() {
 function renderStatsSection() {
   const grid = $("#statsSummaryGrid");
   const tableWrap = $("#statsTopTable");
-  const badge = $("#analyticsModeBadge");
   if (!grid || !tableWrap) return;
 
   const snap = collectAnalyticsSnapshot();
-  if (badge) badge.textContent = snap.mode;
 
   grid.innerHTML = [
-    { label: "Лайков поставлено", value: snap.summary.totalLikes },
-    { label: "Просмотров разделов", value: snap.summary.totalTabViews },
+    { label: "Просмотров", value: snap.summary.totalTabViews },
+    { label: "Лайков", value: snap.summary.totalLikes },
     { label: "Скачиваний шаблонов", value: snap.summary.totalDownloads },
-    { label: "Предложено материалов", value: snap.summary.submissionsCount }
+    { label: "Предложено идей", value: snap.summary.submissionsCount }
   ].map((card) => `<div class="stat-card"><span>${escapeHTML(card.label)}</span><strong>${card.value}</strong></div>`).join("");
 
   const topRows = snap.topItems.slice(0, 10);
   tableWrap.innerHTML = topRows.length
-    ? `<table class="stats-table"><thead><tr><th>Тип</th><th>Материал</th><th>Категория / автор</th><th>Реакции</th></tr></thead><tbody>${topRows.map((row) => `<tr><td>${escapeHTML(row.type)}</td><td>${escapeHTML(row.title)}</td><td>${escapeHTML(row.category)}</td><td><strong>${row.count}</strong></td></tr>`).join("")}</tbody></table>`
+    ? `<table class="stats-table"><thead><tr><th>Тип</th><th>Материал</th><th>Категория / автор</th><th>Лайки</th></tr></thead><tbody>${topRows.map((row) => `<tr><td>${escapeHTML(row.type)}</td><td>${escapeHTML(row.title)}</td><td>${escapeHTML(row.category)}</td><td><strong>${row.count}</strong></td></tr>`).join("")}</tbody></table>`
     : '<p class="muted small">Пока нет реакций. Поставь лайки в разделах «Лайфхаки» или «Цитаты», чтобы увидеть рейтинг.</p>';
-}
-
-function bindStatsExport() {
-  $("#exportStatsCsv")?.addEventListener("click", () => {
-    const snap = collectAnalyticsSnapshot();
-    const lines = [["Тип", "ID", "Название", "Категория / автор", "Реакции"]];
-    snap.topItems.forEach((row) => {
-      lines.push([row.type, row.id, row.title, row.category, String(row.count)].map((cell) => `"${String(cell).replace(/"/g, '""')}"`));
-    });
-    const csv = "\uFEFF" + lines.map((line) => line.join(";")).join("\r\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `ipf-stats-${localDateString()}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-    showToast("CSV-отчёт скачан");
-    trackEvent("stats_export_csv");
-  });
-
-  $("#copyStatsJson")?.addEventListener("click", async () => {
-    const snap = collectAnalyticsSnapshot();
-    await copyText(JSON.stringify(snap, null, 2), "Сводка статистики скопирована");
-    trackEvent("stats_copy_json");
-  });
 }
 
 function bindReactions() {
@@ -1289,7 +1290,11 @@ function bindReactions() {
     writeStorage(STORAGE.likes, likes);
 
     const delta = nowLiked ? 1 : -1;
-    if (key in globalLikes) globalLikes[key] = Math.max(0, globalLikes[key] + delta);
+    const prevGlobal = key in globalLikes ? Number(globalLikes[key] || 0) : 0;
+    globalLikes[key] = Math.max(0, prevGlobal + delta);
+    if (REMOTE_STATS) {
+      REMOTE_STATS.totalLikes = Math.max(0, Number(REMOTE_STATS.totalLikes || 0) + delta);
+    }
 
     if (button.dataset.like === "lifehack") renderLifehacks();
     else if (button.dataset.like.startsWith("quote-")) renderQuotes();
@@ -1378,7 +1383,6 @@ async function initApp() {
   renderMilestones();
   renderSubmissionHistory();
   renderBugHistory();
-  bindStatsExport();
   renderStatsSection();
   trackEvent("site_loaded", { dataFiles: Object.keys(DATA).length });
 }

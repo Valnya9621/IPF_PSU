@@ -1,10 +1,12 @@
 /**
  * Google Apps Script для сайта «Навигатор первокурсника ИПФ ПГНИУ»:
- * - Собирает лайки (Likes), аналитику (Events), материалы (Submissions) и баги (BugReports).
+ * - Собирает общую статистику со всех устройств (Likes, Events, Submissions, BugReports)
+ *   и отдаёт её сайту в ?action=public.
  * - Работает как Telegram-бот:
- *   • Любой студент может нажать /start, /lifehack или /bug и отправить материал/баг прямо в боте.
- *   • Админы вводят /admin ipf2026 один раз (без поиска Chat ID!) и получают кнопки
- *     «✅ Одобрить / ❌ Отклонить» и «✅ Пофикшено / ❌ Отклонить».
+ *   • Любой студент (с любого аккаунта) может нажать /start, /lifehack или /bug и отправить материал/баг.
+ *   • Админ (@gbelg) определяется автоматически по Telegram username без ввода паролей:
+ *     нажми /start в боте со своего аккаунта @gbelg один раз, чтобы бот запомнил твой чат
+ *     и присылал туда заявки и баги с кнопками «✅ Одобрить / ❌ Отклонить» и «✅ Пофикшено / ❌ Отклонить».
  *   • Статусы модерации и пофикшенных багов сразу синхронизируются с сайтом.
  */
 
@@ -12,9 +14,9 @@
 const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbx-H53xxJTApEt-T0R9IGIfBK4KSjfIcLFfUERvNDMBFAVCjkEjE7MadZ2s7gmQeByb/exec";
 const SITE_URL = "https://valnya9621.github.io/promt-inginiring/";
 
-const TELEGRAM_BOT_TOKEN = "";    // Вставь токен от @BotFather
-const ADMIN_SECRET = "ipf2026";   // Команда для входа админа в боте: /admin ipf2026
-const TELEGRAM_ADMIN_CHAT_ID = ""; // Необязательно (теперь админы подключаются командой /admin ipf2026)
+const TELEGRAM_BOT_TOKEN = "";     // Вставь токен от @BotFather
+const ADMIN_USERNAMES = ["gbelg"]; // Админы по Telegram username (без @)
+const TELEGRAM_ADMIN_CHAT_ID = ""; // Необязательно: ID группы, если захочешь подключить общий чат
 // ===================================================
 
 const SHEETS = {
@@ -128,6 +130,43 @@ function readBugStatuses(ss) {
   return statuses;
 }
 
+function readPublicStats(ss, likesMap) {
+  let totalLikes = 0;
+  Object.keys(likesMap || {}).forEach(function(key) {
+    totalLikes += Math.max(0, Number(likesMap[key] || 0));
+  });
+
+  let totalViews = 0;
+  let totalDownloads = 0;
+  const eventsSheet = ss.getSheetByName(SHEETS.EVENTS);
+  if (eventsSheet && eventsSheet.getLastRow() > 1) {
+    const evRows = eventsSheet.getDataRange().getValues();
+    for (let i = 1; i < evRows.length; i++) {
+      const ev = String(evRows[i][1] || "").trim();
+      if (ev === "tab_view" || ev === "site_loaded") totalViews++;
+      else if (ev === "template_download") totalDownloads++;
+    }
+  }
+
+  let totalSubmissions = 0;
+  const subSheet = ss.getSheetByName(SHEETS.SUBMISSIONS);
+  if (subSheet && subSheet.getLastRow() > 1) {
+    const subRows = subSheet.getDataRange().getValues();
+    for (let i = 1; i < subRows.length; i++) {
+      const id = String(subRows[i][0] || "").trim();
+      const content = String(subRows[i][5] || "").trim();
+      if (id || content) totalSubmissions++;
+    }
+  }
+
+  return {
+    totalLikes: totalLikes,
+    totalViews: totalViews,
+    totalDownloads: totalDownloads,
+    totalSubmissions: totalSubmissions
+  };
+}
+
 function jsonResponse(payload) {
   return ContentService
     .createTextOutput(JSON.stringify(payload))
@@ -140,10 +179,12 @@ function doGet(e) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
 
   if (action === "public") {
+    const likesMap = readLikesMap(ss);
     const subData = readSubmissionData(ss);
     return jsonResponse({
       ok: true,
-      likes: readLikesMap(ss),
+      likes: likesMap,
+      stats: readPublicStats(ss, likesMap),
       approved: subData.approved,
       submissionStatuses: subData.statuses,
       bugStatuses: readBugStatuses(ss)
@@ -159,6 +200,10 @@ function doGet(e) {
 
 /* ==================== TELEGRAM API И АДМИНЫ ==================== */
 
+function getBotToken() {
+  return String(TELEGRAM_BOT_TOKEN || "").trim();
+}
+
 function escapeTgHtml(str) {
   return String(str || "")
     .replace(/&/g, "&amp;")
@@ -167,15 +212,20 @@ function escapeTgHtml(str) {
 }
 
 function tgApi(method, payload) {
-  if (!TELEGRAM_BOT_TOKEN) return null;
+  const token = getBotToken();
+  if (!token) return null;
   try {
-    const res = UrlFetchApp.fetch("https://api.telegram.org/bot" + TELEGRAM_BOT_TOKEN + "/" + method, {
+    const res = UrlFetchApp.fetch("https://api.telegram.org/bot" + token + "/" + method, {
       method: "post",
       contentType: "application/json",
-      payload: JSON.stringify(payload),
+      payload: JSON.stringify(payload || {}),
       muteHttpExceptions: true
     });
-    return JSON.parse(res.getContentText());
+    const parsed = JSON.parse(res.getContentText());
+    if (!parsed.ok) {
+      console.warn("Telegram API warning (" + method + "):", res.getContentText());
+    }
+    return parsed;
   } catch (err) {
     console.error("Telegram API error (" + method + "):", err);
     return null;
@@ -187,29 +237,65 @@ function tgApi(method, payload) {
  * чтобы привязать Telegram-бота и настроить меню команд.
  */
 function setTelegramWebhook() {
-  if (!TELEGRAM_BOT_TOKEN) {
+  const token = getBotToken();
+  if (!token) {
     throw new Error("Сначала вставь токен от @BotFather в TELEGRAM_BOT_TOKEN!");
   }
-  const url = "https://api.telegram.org/bot" + TELEGRAM_BOT_TOKEN + "/setWebhook?url=" + encodeURIComponent(WEB_APP_URL) + "&drop_pending_updates=true";
-  const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
-  Logger.log("setWebhook: " + res.getContentText());
+  const webAppUrl = String(WEB_APP_URL || "").trim();
+  if (!webAppUrl || webAppUrl.indexOf("https://script.google.com/macros/") !== 0) {
+    throw new Error("Проверь WEB_APP_URL — должна быть ссылка https://script.google.com/macros/s/.../exec");
+  }
+
+  const webhookRes = tgApi("setWebhook", {
+    url: webAppUrl,
+    drop_pending_updates: true,
+    allowed_updates: ["message", "callback_query"]
+  });
+  Logger.log("setWebhook: " + JSON.stringify(webhookRes));
+  if (!webhookRes || !webhookRes.ok) {
+    throw new Error("Telegram не принял webhook: " + JSON.stringify(webhookRes));
+  }
 
   const cmdRes = tgApi("setMyCommands", {
     commands: [
       { command: "start", description: "Главное меню бота" },
       { command: "lifehack", description: "Предложить лайфхак на сайт" },
-      { command: "bug", description: "Сообщить о баге на сайте" },
-      { command: "stats", description: "Статистика (для админов)" },
-      { command: "pending", description: "Заявки на проверке (для админов)" }
+      { command: "bug", description: "Сообщить о баге на сайте" }
     ]
   });
   Logger.log("setMyCommands: " + JSON.stringify(cmdRes));
+
+  const meRes = tgApi("getMe", {});
+  const infoRes = tgApi("getWebhookInfo", {});
+  Logger.log("getMe: " + JSON.stringify(meRes));
+  Logger.log("getWebhookInfo: " + JSON.stringify(infoRes));
+  Logger.log("Зарегистрированные админ-чаты: " + JSON.stringify(getAdminChatIds()));
 }
 
 function checkTelegramWebhook() {
-  if (!TELEGRAM_BOT_TOKEN) throw new Error("Заполни TELEGRAM_BOT_TOKEN!");
-  const res = UrlFetchApp.fetch("https://api.telegram.org/bot" + TELEGRAM_BOT_TOKEN + "/getWebhookInfo", { muteHttpExceptions: true });
-  Logger.log(res.getContentText());
+  if (!getBotToken()) throw new Error("Заполни TELEGRAM_BOT_TOKEN!");
+  Logger.log("getMe: " + JSON.stringify(tgApi("getMe", {})));
+  Logger.log("getWebhookInfo: " + JSON.stringify(tgApi("getWebhookInfo", {})));
+  Logger.log("Админ-чаты: " + JSON.stringify(getAdminChatIds()));
+}
+
+function normalizeUsername(username) {
+  return String(username || "").trim().replace(/^@+/, "").toLowerCase();
+}
+
+function isAdminUser(from) {
+  const uname = normalizeUsername(from && from.username);
+  if (!uname) return false;
+  return ADMIN_USERNAMES.some(function(u) { return normalizeUsername(u) === uname; });
+}
+
+function registerAdminIfMatched(chat, from) {
+  if (!isAdminUser(from) || !chat || !chat.id) return;
+  if (chat.type && chat.type !== "private") return;
+  const uname = normalizeUsername(from.username);
+  try {
+    PropertiesService.getScriptProperties().setProperty("ADMIN_CHAT_" + uname, String(chat.id));
+  } catch (err) {}
 }
 
 function getAdminChatIds() {
@@ -218,47 +304,33 @@ function getAdminChatIds() {
     .map(function(s) { return s.trim(); })
     .filter(Boolean);
   try {
-    const saved = PropertiesService.getScriptProperties().getProperty("ADMIN_CHATS");
-    if (saved) {
-      JSON.parse(saved).forEach(function(id) {
-        const str = String(id || "").trim();
-        if (str && list.indexOf(str) === -1) list.push(str);
-      });
-    }
+    const props = PropertiesService.getScriptProperties();
+    ADMIN_USERNAMES.forEach(function(raw) {
+      const uname = normalizeUsername(raw);
+      if (!uname) return;
+      const savedId = props.getProperty("ADMIN_CHAT_" + uname);
+      if (savedId && list.indexOf(String(savedId).trim()) === -1) {
+        list.push(String(savedId).trim());
+      }
+    });
   } catch (err) {}
   return list;
 }
 
-function addAdminChat(chatId) {
-  const id = String(chatId || "").trim();
-  if (!id) return;
-  const props = PropertiesService.getScriptProperties();
-  let current = [];
-  try { current = JSON.parse(props.getProperty("ADMIN_CHATS") || "[]"); } catch (err) { current = []; }
-  if (current.indexOf(id) === -1) {
-    current.push(id);
-    props.setProperty("ADMIN_CHATS", JSON.stringify(current));
-  }
-}
-
-function removeAdminChat(chatId) {
-  const id = String(chatId || "").trim();
-  const props = PropertiesService.getScriptProperties();
-  let current = [];
-  try { current = JSON.parse(props.getProperty("ADMIN_CHATS") || "[]"); } catch (err) { current = []; }
-  current = current.filter(function(item) { return String(item) !== id; });
-  props.setProperty("ADMIN_CHATS", JSON.stringify(current));
-}
-
-function isAllowedAdminChat(chatId) {
-  return getAdminChatIds().indexOf(String(chatId || "").trim()) !== -1;
+function isAllowedAdmin(chatId, from) {
+  if (isAdminUser(from)) return true;
+  const explicit = String(TELEGRAM_ADMIN_CHAT_ID || "")
+    .split(/[,\s]+/)
+    .map(function(s) { return s.trim(); })
+    .filter(Boolean);
+  return explicit.indexOf(String(chatId || "").trim()) !== -1;
 }
 
 /* ==================== УВЕДОМЛЕНИЯ АДМИНАМ ==================== */
 
 function notifySubmission(data, targetChatOverride) {
   const targets = targetChatOverride ? [String(targetChatOverride)] : getAdminChatIds();
-  if (!TELEGRAM_BOT_TOKEN || !targets.length) return;
+  if (!getBotToken() || !targets.length) return;
   const typeLabel = TYPE_LABELS[data.type] || data.type || "Материал";
   const lines = [
     "💡 <b>Новый материал на проверку</b>",
@@ -287,7 +359,7 @@ function notifySubmission(data, targetChatOverride) {
 
 function notifyBug(data) {
   const targets = getAdminChatIds();
-  if (!TELEGRAM_BOT_TOKEN || !targets.length) return;
+  if (!getBotToken() || !targets.length) return;
 
   const title = data.title || data.kind || "Без названия";
   const htmlLines = [
@@ -314,8 +386,8 @@ function notifyBug(data) {
 
 /* ==================== МЕНЮ И КОМАНДЫ БОТА ==================== */
 
-function sendStartMenu(chatId) {
-  const isAdmin = isAllowedAdminChat(chatId);
+function sendStartMenu(chatId, from) {
+  const isAdmin = isAllowedAdmin(chatId, from);
   const keyboard = [
     [
       { text: "💡 Предложить лайфхак", callback_data: "user_lifehack" },
@@ -333,7 +405,7 @@ function sendStartMenu(chatId) {
   }
 
   const roleLine = isAdmin
-    ? "\n\n🛡 <b>Режим админа включён</b> — заявки и баги приходят в этот чат."
+    ? "\n\n🛡 <b>Вы вошли как администратор</b> — новые заявки и баги автоматически приходят в этот чат."
     : "";
 
   tgApi("sendMessage", {
@@ -404,11 +476,8 @@ function updateRowStatusById(ss, sheetName, idColIndex, statusColIndex, targetId
 }
 
 function buildTelegramStats(ss) {
-  const likesRows = ss.getSheetByName(SHEETS.LIKES).getDataRange().getValues();
-  let totalLikes = 0;
-  for (let i = 1; i < likesRows.length; i++) totalLikes += Math.max(0, Number(likesRows[i][1] || 0));
-
-  const eventsCount = Math.max(0, ss.getSheetByName(SHEETS.EVENTS).getLastRow() - 1);
+  const likesMap = readLikesMap(ss);
+  const pub = readPublicStats(ss, likesMap);
 
   const subRows = ss.getSheetByName(SHEETS.SUBMISSIONS).getDataRange().getValues();
   let subPending = 0, subApproved = 0;
@@ -428,9 +497,10 @@ function buildTelegramStats(ss) {
 
   return [
     "📊 <b>Статистика сайта ИПФ ПГНИУ</b>",
-    "❤️ Всего лайков: <b>" + totalLikes + "</b>",
-    "👀 Переходов и скачиваний: <b>" + eventsCount + "</b>",
-    "💡 Материалы: <b>" + subApproved + "</b> одобрено, <b>" + subPending + "</b> ждут проверки",
+    "👀 Просмотров разделов: <b>" + pub.totalViews + "</b>",
+    "❤️ Всего лайков: <b>" + pub.totalLikes + "</b>",
+    "📥 Скачиваний шаблонов: <b>" + pub.totalDownloads + "</b>",
+    "💡 Материалы: <b>" + pub.totalSubmissions + "</b> всего (<b>" + subApproved + "</b> одобрено, <b>" + subPending + "</b> на проверке)",
     "🐞 Баги: <b>" + bugNew + "</b> в работе, <b>" + bugResolved + "</b> пофикшено"
   ].join("\n");
 }
@@ -455,7 +525,11 @@ function sendPendingList(chatId, ss) {
 }
 
 function handleTelegramCallback(cb, ss) {
-  const chatId = cb && cb.message && cb.message.chat && cb.message.chat.id;
+  const chat = cb && cb.message && cb.message.chat;
+  const chatId = chat && chat.id;
+  if (!chatId) return;
+  registerAdminIfMatched(chat, cb.from);
+
   const rawData = String(cb.data || "");
 
   if (rawData === "user_lifehack") {
@@ -483,12 +557,12 @@ function handleTelegramCallback(cb, ss) {
   if (rawData === "user_cancel") {
     setUserStep(chatId, null);
     tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: "Отменено" });
-    sendStartMenu(chatId);
+    sendStartMenu(chatId, cb.from);
     return;
   }
 
-  if (!isAllowedAdminChat(chatId)) {
-    tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: "Эта кнопка только для админов.", show_alert: true });
+  if (!isAllowedAdmin(chatId, cb.from)) {
+    tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: "Эта кнопка доступна только администратору.", show_alert: true });
     return;
   }
 
@@ -590,29 +664,11 @@ function handleTelegramMessage(msg, ss) {
   const cmd = text.toLowerCase();
   if (!chatId || !text) return;
 
+  registerAdminIfMatched(msg.chat, msg.from);
+
   if (cmd.indexOf("/start") === 0 || cmd.indexOf("/menu") === 0) {
     setUserStep(chatId, null);
-    sendStartMenu(chatId);
-    return;
-  }
-
-  // Вход админа одной командой: /admin ipf2026
-  if (cmd.indexOf("/admin_off") === 0) {
-    removeAdminChat(chatId);
-    tgApi("sendMessage", { chat_id: chatId, text: "Режим админа отключён для этого чата." });
-    return;
-  }
-  if (cmd.indexOf("/admin") === 0) {
-    const secret = text.replace(/^\/admin(?:@\S+)?\s*/i, "").trim();
-    if (secret === ADMIN_SECRET) {
-      addAdminChat(chatId);
-      tgApi("sendMessage", {
-        chat_id: chatId,
-        text: "✅ Готово! Этот чат теперь админский — сюда будут приходить лайфхаки и баги на проверку.\n\nНажми /start, чтобы открыть панель админа."
-      });
-    } else {
-      tgApi("sendMessage", { chat_id: chatId, text: "❌ Неверный пароль. Напиши: <code>/admin " + escapeTgHtml(ADMIN_SECRET) + "</code>", parse_mode: "HTML" });
-    }
+    sendStartMenu(chatId, msg.from);
     return;
   }
 
@@ -648,10 +704,10 @@ function handleTelegramMessage(msg, ss) {
     return;
   }
 
-  // Админ-команды
+  // Админ-команды (доступны для @gbelg автоматически)
   if (cmd.indexOf("/stats") === 0) {
-    if (!isAllowedAdminChat(chatId)) {
-      tgApi("sendMessage", { chat_id: chatId, text: "⛔ Команда только для админов. Если ты админ, введи <code>/admin " + escapeTgHtml(ADMIN_SECRET) + "</code>", parse_mode: "HTML" });
+    if (!isAllowedAdmin(chatId, msg.from)) {
+      tgApi("sendMessage", { chat_id: chatId, text: "⛔ Эта команда доступна только администратору." });
       return;
     }
     tgApi("sendMessage", { chat_id: chatId, text: buildTelegramStats(ss || SpreadsheetApp.getActiveSpreadsheet()), parse_mode: "HTML" });
@@ -659,8 +715,8 @@ function handleTelegramMessage(msg, ss) {
   }
 
   if (cmd.indexOf("/pending") === 0) {
-    if (!isAllowedAdminChat(chatId)) {
-      tgApi("sendMessage", { chat_id: chatId, text: "⛔ Команда только для админов. Если ты админ, введи <code>/admin " + escapeTgHtml(ADMIN_SECRET) + "</code>", parse_mode: "HTML" });
+    if (!isAllowedAdmin(chatId, msg.from)) {
+      tgApi("sendMessage", { chat_id: chatId, text: "⛔ Эта команда доступна только администратору." });
       return;
     }
     sendPendingList(chatId, ss || SpreadsheetApp.getActiveSpreadsheet());
@@ -677,7 +733,7 @@ function handleTelegramMessage(msg, ss) {
 
   // Обычное сообщение в личке -> показываем меню
   if (msg.chat.type === "private") {
-    sendStartMenu(chatId);
+    sendStartMenu(chatId, msg.from);
   }
 }
 
