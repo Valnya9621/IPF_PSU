@@ -12,7 +12,7 @@
 
 // ==================== НАСТРОЙКИ ====================
 const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbx-H53xxJTApEt-T0R9IGIfBK4KSjfIcLFfUERvNDMBFAVCjkEjE7MadZ2s7gmQeByb/exec";
-const SITE_URL = "https://valnya9621.github.io/promt-inginiring/";
+const SITE_URL = "https://valnya9621.github.io/IPF_PSU/";
 
 const TELEGRAM_BOT_TOKEN = "";     // Вставь токен от @BotFather
 const ADMIN_USERNAMES = ["gbelg"]; // Админы по Telegram username (без @)
@@ -90,9 +90,10 @@ function readSubmissionData(ss) {
     const row = values[i];
     const id = String(row[0] || "").trim();
     const rawStatus = String(row[9] || "pending").trim().toLowerCase();
-    const normalized = APPROVED_STATUSES.indexOf(rawStatus) !== -1
-      ? "approved"
-      : (rawStatus === "rejected" || rawStatus === "отклонено" ? "rejected" : "pending");
+    let normalized = "pending";
+    if (APPROVED_STATUSES.indexOf(rawStatus) !== -1) normalized = "approved";
+    else if (rawStatus === "deleted" || rawStatus === "удалено" || rawStatus === "removed") normalized = "deleted";
+    else if (rawStatus === "rejected" || rawStatus === "отклонено") normalized = "rejected";
     if (id) statuses[id] = normalized;
     if (normalized === "approved") {
       approved.push({
@@ -402,6 +403,9 @@ function sendStartMenu(chatId, from) {
       { text: "📊 Статистика", callback_data: "cmd_stats" },
       { text: "📋 На проверке", callback_data: "cmd_pending" }
     ]);
+    keyboard.push([
+      { text: "🗑 Удалить опубликованное", callback_data: "cmd_published" }
+    ]);
   }
 
   const roleLine = isAdmin
@@ -418,15 +422,28 @@ function sendStartMenu(chatId, from) {
 
 function setUserStep(chatId, step) {
   try {
-    const cache = CacheService.getScriptCache();
-    if (step) cache.put("tg_step_" + chatId, step, 600);
-    else cache.remove("tg_step_" + chatId);
+    const props = PropertiesService.getScriptProperties();
+    const key = "TG_STEP_" + String(chatId);
+    if (step) {
+      props.setProperty(key, JSON.stringify({ step: String(step), ts: Date.now() }));
+    } else {
+      props.deleteProperty(key);
+    }
   } catch (err) {}
 }
 
 function getUserStep(chatId) {
   try {
-    return CacheService.getScriptCache().get("tg_step_" + chatId);
+    const props = PropertiesService.getScriptProperties();
+    const key = "TG_STEP_" + String(chatId);
+    const raw = props.getProperty(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.step || (Date.now() - Number(parsed.ts || 0) > 1800000)) {
+      props.deleteProperty(key);
+      return null;
+    }
+    return parsed.step;
   } catch (err) {
     return null;
   }
@@ -508,7 +525,7 @@ function buildTelegramStats(ss) {
 function sendPendingList(chatId, ss) {
   const rows = ss.getSheetByName(SHEETS.SUBMISSIONS).getDataRange().getValues();
   let sent = 0;
-  for (let i = rows.length - 1; i >= 1 && sent < 5; i--) {
+  for (let i = rows.length - 1; i >= 1 && sent < 8; i--) {
     const r = rows[i];
     const st = String(r[9] || "").trim().toLowerCase();
     if (st === "pending" || st === "") {
@@ -522,6 +539,109 @@ function sendPendingList(chatId, ss) {
   if (!sent) {
     tgApi("sendMessage", { chat_id: chatId, text: "✅ Новых материалов на проверке нет." });
   }
+}
+
+function sendPublishedList(chatId, ss) {
+  const rows = ss.getSheetByName(SHEETS.SUBMISSIONS).getDataRange().getValues();
+  let sent = 0;
+  for (let i = rows.length - 1; i >= 1 && sent < 12; i--) {
+    const r = rows[i];
+    const id = String(r[0] || "").trim();
+    const st = String(r[9] || "").trim().toLowerCase();
+    if (!id || APPROVED_STATUSES.indexOf(st) === -1) continue;
+    const typeLabel = TYPE_LABELS[String(r[1] || "lifehack")] || String(r[1] || "Материал");
+    const title = String(r[2] || "Без названия");
+    const content = String(r[5] || "").slice(0, 300);
+    tgApi("sendMessage", {
+      chat_id: chatId,
+      text: "📌 <b>Опубликовано на сайте</b>\n<b>Тип:</b> " + escapeTgHtml(typeLabel) +
+        "\n<b>Заголовок:</b> " + escapeTgHtml(title) +
+        (content ? "\n" + escapeTgHtml(content) : ""),
+      parse_mode: "HTML",
+      reply_markup: {
+        inline_keyboard: [[{ text: "🗑 Удалить с сайта", callback_data: "delete_sub:" + id }]]
+      }
+    });
+    sent++;
+  }
+  if (!sent) {
+    tgApi("sendMessage", {
+      chat_id: chatId,
+      text: "📭 Сейчас на сайте нет опубликованных через бота материалов (базовые карточки из data/lifehacks.json редактируются в репозитории)."
+    });
+  }
+}
+
+function handleFastTelegramAction(data) {
+  if (data.callback_query) {
+    const cb = data.callback_query;
+    const chat = cb.message && cb.message.chat;
+    const chatId = chat && chat.id;
+    const rawData = String(cb.data || "");
+    if (!chatId) return false;
+    if (rawData === "user_lifehack" || rawData === "user_bug" || rawData === "user_cancel") {
+      registerAdminIfMatched(chat, cb.from);
+      if (rawData === "user_lifehack") {
+        setUserStep(chatId, "lifehack");
+        tgApi("answerCallbackQuery", { callback_query_id: cb.id });
+        tgApi("sendMessage", {
+          chat_id: chatId,
+          text: "💡 Напиши свой лайфхак одним сообщением (можно с заголовком в первой строке) — я сразу передам его админам на проверку.",
+          reply_markup: { inline_keyboard: [[{ text: "Отмена", callback_data: "user_cancel" }]] }
+        });
+      } else if (rawData === "user_bug") {
+        setUserStep(chatId, "bug");
+        tgApi("answerCallbackQuery", { callback_query_id: cb.id });
+        tgApi("sendMessage", {
+          chat_id: chatId,
+          text: "🐞 Опиши баг одним сообщением (что именно не работает и в каком разделе) — я сразу отправлю его разработчикам.",
+          reply_markup: { inline_keyboard: [[{ text: "Отмена", callback_data: "user_cancel" }]] }
+        });
+      } else {
+        setUserStep(chatId, null);
+        tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: "Отменено" });
+        sendStartMenu(chatId, cb.from);
+      }
+      return true;
+    }
+    return false;
+  }
+
+  if (data.message && data.message.text) {
+    const msg = data.message;
+    const chatId = msg.chat && msg.chat.id;
+    const text = String(msg.text || "").trim();
+    const cmd = text.toLowerCase();
+    if (!chatId || !text) return false;
+
+    if (cmd.indexOf("/start") === 0 || cmd.indexOf("/menu") === 0) {
+      registerAdminIfMatched(msg.chat, msg.from);
+      setUserStep(chatId, null);
+      sendStartMenu(chatId, msg.from);
+      return true;
+    }
+    if (cmd.indexOf("/lifehack") === 0 && !text.replace(/^\/lifehack(?:@\S+)?\s*/i, "").trim()) {
+      registerAdminIfMatched(msg.chat, msg.from);
+      setUserStep(chatId, "lifehack");
+      tgApi("sendMessage", {
+        chat_id: chatId,
+        text: "💡 Напиши свой лайфхак следующим сообщением:",
+        reply_markup: { inline_keyboard: [[{ text: "Отмена", callback_data: "user_cancel" }]] }
+      });
+      return true;
+    }
+    if (cmd.indexOf("/bug") === 0 && !text.replace(/^\/bug(?:@\S+)?\s*/i, "").trim()) {
+      registerAdminIfMatched(msg.chat, msg.from);
+      setUserStep(chatId, "bug");
+      tgApi("sendMessage", {
+        chat_id: chatId,
+        text: "🐞 Опиши баг следующим сообщением:",
+        reply_markup: { inline_keyboard: [[{ text: "Отмена", callback_data: "user_cancel" }]] }
+      });
+      return true;
+    }
+  }
+  return false;
 }
 
 function handleTelegramCallback(cb, ss) {
@@ -578,6 +698,12 @@ function handleTelegramCallback(cb, ss) {
     return;
   }
 
+  if (rawData === "cmd_published") {
+    tgApi("answerCallbackQuery", { callback_query_id: cb.id });
+    sendPublishedList(chatId, ss);
+    return;
+  }
+
   const sep = rawData.indexOf(":");
   if (sep === -1) return;
   const action = rawData.slice(0, sep);
@@ -586,15 +712,23 @@ function handleTelegramCallback(cb, ss) {
 
   let statusTag = "";
   let popupText = "";
+  let nextMarkup = { inline_keyboard: [] };
 
   if (action === "approve") {
     const ok = updateRowStatusById(ss, SHEETS.SUBMISSIONS, 0, 9, targetId, "approved");
     statusTag = ok ? "✅ <b>ОДОБРЕНО И ОПУБЛИКОВАНО</b>" : "⚠️ Запись не найдена";
     popupText = ok ? "Одобрено и появилось на сайте!" : "Запись не найдена";
+    if (ok) {
+      nextMarkup = { inline_keyboard: [[{ text: "🗑 Удалить с сайта", callback_data: "delete_sub:" + targetId }]] };
+    }
   } else if (action === "reject") {
     const ok = updateRowStatusById(ss, SHEETS.SUBMISSIONS, 0, 9, targetId, "rejected");
     statusTag = ok ? "❌ <b>ОТКЛОНЕНО</b>" : "⚠️ Запись не найдена";
     popupText = ok ? "Отклонено" : "Запись не найдена";
+  } else if (action === "delete_sub") {
+    const ok = updateRowStatusById(ss, SHEETS.SUBMISSIONS, 0, 9, targetId, "deleted");
+    statusTag = ok ? "🗑 <b>УДАЛЕНО С САЙТА</b>" : "⚠️ Запись не найдена";
+    popupText = ok ? "Удалено с сайта!" : "Запись не найдена";
   } else if (action === "bug_done") {
     const ok = updateRowStatusById(ss, SHEETS.BUGS, 0, 7, targetId, "resolved");
     statusTag = ok ? "✅ <b>ПОФИКШЕНО</b>" : "⚠️ Баг не найден";
@@ -614,7 +748,7 @@ function handleTelegramCallback(cb, ss) {
       message_id: cb.message.message_id,
       text: originalText + "\n\n" + statusTag + " (" + escapeTgHtml(adminName) + ")",
       parse_mode: "HTML",
-      reply_markup: { inline_keyboard: [] }
+      reply_markup: nextMarkup
     });
   }
 }
@@ -723,6 +857,15 @@ function handleTelegramMessage(msg, ss) {
     return;
   }
 
+  if (cmd.indexOf("/published") === 0 || cmd.indexOf("/delete") === 0) {
+    if (!isAllowedAdmin(chatId, msg.from)) {
+      tgApi("sendMessage", { chat_id: chatId, text: "⛔ Эта команда доступна только администратору." });
+      return;
+    }
+    sendPublishedList(chatId, ss || SpreadsheetApp.getActiveSpreadsheet());
+    return;
+  }
+
   // Если пользователь нажал кнопку и прислал текст следом
   const step = getUserStep(chatId);
   if (step === "lifehack" || step === "bug") {
@@ -731,13 +874,45 @@ function handleTelegramMessage(msg, ss) {
     return;
   }
 
-  // Обычное сообщение в личке -> показываем меню
+  // Обычное сообщение в личке без выбранного шага -> короткая подсказка (не спамим полным меню)
   if (msg.chat.type === "private") {
-    sendStartMenu(chatId, msg.from);
+    tgApi("sendMessage", {
+      chat_id: chatId,
+      text: "Чтобы предложить лайфхак — нажми /lifehack, сообщить о баге — /bug, открыть меню — /start."
+    });
   }
 }
 
 /* ==================== ТОЧКА ВХОДА POST (САЙТ + TELEGRAM) ==================== */
+
+function isDuplicateTgUpdate(updateId) {
+  if (updateId === undefined || updateId === null) return false;
+  const numId = Number(updateId);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const maxId = Number(props.getProperty("MAX_TG_UPDATE_ID") || 0);
+    if (maxId > 0 && numId < maxId - 500) return true;
+
+    let recent = [];
+    try { recent = JSON.parse(props.getProperty("PROCESSED_TG_UPDATES") || "[]"); } catch (err) { recent = []; }
+    if (recent.indexOf(numId) !== -1) return true;
+
+    recent.push(numId);
+    if (recent.length > 120) recent = recent.slice(recent.length - 120);
+    props.setProperty("PROCESSED_TG_UPDATES", JSON.stringify(recent));
+    if (numId > maxId) props.setProperty("MAX_TG_UPDATE_ID", String(numId));
+  } catch (err) {
+    return isDuplicateCacheKey("tg_upd_" + numId, 21600);
+  }
+  return false;
+}
+
+function isStaleTgMessage(data) {
+  const msgDate = data && data.message && Number(data.message.date || 0);
+  if (!msgDate) return false;
+  const ageSec = Math.floor(Date.now() / 1000) - msgDate;
+  return ageSec > 120;
+}
 
 function isDuplicateCacheKey(cacheKey, ttlSeconds) {
   if (!cacheKey) return false;
@@ -758,16 +933,12 @@ function doPost(e) {
     return jsonResponse({ ok: false, error: "Invalid JSON" });
   }
 
-  // Дедупликация входящих обновлений Telegram
-  if (data.update_id !== undefined && isDuplicateCacheKey("tg_upd_" + data.update_id, 21600)) {
-    return jsonResponse({ ok: true, duplicate: true });
-  }
-
-  // Быстрый ответ на /start без открытия таблицы
-  if (data.message && data.message.text) {
-    const cmd = String(data.message.text).trim().toLowerCase();
-    if (cmd.indexOf("/start") === 0 || cmd.indexOf("/menu") === 0) {
-      handleTelegramMessage(data.message, null);
+  // Надёжная дедупликация Telegram (PropertiesService) + отсечение зависших повторов
+  if (data.update_id !== undefined) {
+    if (isDuplicateTgUpdate(data.update_id) || isStaleTgMessage(data)) {
+      return jsonResponse({ ok: true, duplicate: true });
+    }
+    if (handleFastTelegramAction(data)) {
       return jsonResponse({ ok: true });
     }
   }

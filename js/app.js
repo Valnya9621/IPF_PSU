@@ -338,6 +338,20 @@ function allLifehacks() {
   return [...(DATA.lifehacks || []).map((item) => ({ ...item, isPending: false })), ...approvedItems, ...userItems];
 }
 
+function renderLifehackCard(item, likes) {
+  const liked = Boolean(likes[`lifehack:${item.id}`]);
+  const count = getLikeCount(`lifehack:${item.id}`, item.helpful, liked);
+  const image = safeURL(item.image);
+  const imgPos = item.imagePosition ? ` style="object-position: ${escapeHTML(item.imagePosition)};"` : "";
+  return `<article class="content-card">
+    ${image ? `<img class="card-illustration" src="${escapeHTML(image)}" alt="" loading="lazy"${imgPos} onerror="this.remove()">` : `<div class="card-illustration" aria-hidden="true">✦</div>`}
+    <div class="card-topline"><span class="card-category">${escapeHTML(item.category || "От студентов")}</span>${addPendingBadge(item.isPending, item)}</div>
+    <h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.content)}</p>
+    <div class="card-meta">${escapeHTML(item.author || "Студенческая подборка")}${item.createdAt ? ` · ${escapeHTML(item.createdAt)}` : ""}</div>
+    <div class="card-actions"><button class="reaction-button ${liked ? "is-liked" : ""}" data-like="lifehack" data-id="${escapeHTML(item.id)}" aria-pressed="${liked}">♡ Полезно <b>${count}</b></button>${item.isPending ? `<button class="mini-button danger-mini" type="button" data-delete-submission="${escapeHTML(item.id || item.createdAt || "")}">Удалить</button>` : `<span class="muted">Совет</span>`}</div>
+  </article>`;
+}
+
 function renderLifehacks() {
   const grid = $("#lifehacksGrid");
   if (!grid) return;
@@ -348,19 +362,35 @@ function renderLifehacks() {
     const haystack = `${item.title} ${item.content} ${item.category} ${item.author || ""}`.toLowerCase();
     return matchCategory && haystack.includes(query);
   });
-  grid.innerHTML = items.length ? items.map((item) => {
-    const liked = Boolean(likes[`lifehack:${item.id}`]);
-    const count = getLikeCount(`lifehack:${item.id}`, item.helpful, liked);
-    const image = safeURL(item.image);
-    const imgPos = item.imagePosition ? ` style="object-position: ${escapeHTML(item.imagePosition)};"` : "";
-    return `<article class="content-card">
-      ${image ? `<img class="card-illustration" src="${escapeHTML(image)}" alt="" loading="lazy"${imgPos} onerror="this.remove()">` : `<div class="card-illustration" aria-hidden="true">✦</div>`}
-      <div class="card-topline"><span class="card-category">${escapeHTML(item.category || "От студентов")}</span>${addPendingBadge(item.isPending, item)}</div>
-      <h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.content)}</p>
-      <div class="card-meta">${escapeHTML(item.author || "Студенческая подборка")}${item.createdAt ? ` · ${escapeHTML(item.createdAt)}` : ""}</div>
-      <div class="card-actions"><button class="reaction-button ${liked ? "is-liked" : ""}" data-like="lifehack" data-id="${escapeHTML(item.id)}" aria-pressed="${liked}">♡ Полезно <b>${count}</b></button>${item.isPending ? `<button class="mini-button danger-mini" type="button" data-delete-submission="${escapeHTML(item.id || item.createdAt || "")}">Удалить</button>` : `<span class="muted">Совет</span>`}</div>
-    </article>`;
-  }).join("") : '<div class="empty-state"><strong>Пока ничего не найдено</strong>Попробуй изменить запрос или фильтр.</div>';
+
+  if (!items.length) {
+    grid.innerHTML = '<div class="empty-state"><strong>Пока ничего не найдено</strong>Попробуй изменить запрос или фильтр.</div>';
+    return;
+  }
+
+  const orderedCategories = ["Учёба и пары", "Кампус и быт", "Актив и социализация", "От студентов"];
+  const grouped = new Map();
+  orderedCategories.forEach((cat) => grouped.set(cat, []));
+  items.forEach((item) => {
+    const cat = item.category || "От студентов";
+    if (!grouped.has(cat)) grouped.set(cat, []);
+    grouped.get(cat).push(item);
+  });
+
+  const sections = [];
+  grouped.forEach((groupItems, cat) => {
+    if (!groupItems.length) return;
+    sections.push(`<section class="lifehack-group">
+      <div class="category-divider">
+        <h2>${escapeHTML(cat)}</h2>
+        <span class="category-divider-line" aria-hidden="true"></span>
+        <span class="category-divider-count">${groupItems.length}</span>
+      </div>
+      <div class="card-grid">${groupItems.map((item) => renderLifehackCard(item, likes)).join("")}</div>
+    </section>`);
+  });
+
+  grid.innerHTML = sections.join("");
 }
 
 function bindLifehacks() {
@@ -609,8 +639,9 @@ function renderSpots() {
     const status = item.isPending ? addPendingBadge(true, item) : item.isTemplate ? '<span class="moderation-label">Пример · проверить</span>' : "";
     const priceLabel = item.isTemplate && item.price !== null && item.price !== undefined ? `Примерно: ${price}` : price;
     const image = safeURL(item.image);
+    const imgPos = item.imagePosition ? ` style="object-position: ${escapeHTML(item.imagePosition)};"` : "";
     const media = image
-      ? `<img class="card-illustration" src="${escapeHTML(image)}" alt="${escapeHTML(item.name)}" loading="lazy" onerror="this.remove()">`
+      ? `<img class="card-illustration" src="${escapeHTML(image)}" alt="${escapeHTML(item.name)}" loading="lazy"${imgPos} onerror="this.remove()">`
       : `<div class="card-illustration" aria-hidden="true">${item.kind === "Кофейня" ? "☕" : item.kind === "Столовая" ? "♨" : "🥪"}</div>`;
     return `<article class="content-card">${media}<div class="card-topline"><span class="card-category">${escapeHTML(item.kind || "Место")}</span>${status}</div><h3>${escapeHTML(item.name)}</h3><p>${escapeHTML(item.description)}</p><div class="card-meta"><strong>${priceLabel}</strong>${item.budget === true ? " · Бюджетно" : ""}</div>${item.isPending ? `<div class="card-actions"><span class="muted">Ваша запись</span><button class="mini-button danger-mini" type="button" data-delete-submission="${escapeHTML(item.id || "")}">Удалить</button></div>` : ""}</article>`;
   }).join("") : '<div class="empty-state"><strong>Бюджетные варианты ещё не добавлены</strong>Сними фильтр или предложи проверенное место.</div>';

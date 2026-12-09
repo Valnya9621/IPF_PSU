@@ -7,7 +7,7 @@
 **Добро пожаловать. Теперь ты часть ИПФ.**  
 Неофициальный студенческий путеводитель по первому семестру на историко-политологическом факультете Пермского государственного национального исследовательского университета.
 
-<a href="https://valnya9621.github.io/promt-inginiring/">
+<a href="https://valnya9621.github.io/IPF_PSU/">
   <img src="https://img.shields.io/badge/Открыть_сайт_онлайн-a61b29?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Открыть сайт онлайн">
 </a>
 
@@ -75,7 +75,7 @@
 
 <div align="center">
 
-**Перейти к навигатору:** [valnya9621.github.io/promt-inginiring](https://valnya9621.github.io/promt-inginiring/)
+**Перейти к навигатору:** [valnya9621.github.io/IPF_PSU](https://valnya9621.github.io/IPF_PSU/)
 
 <sub>Сделано студентами ИПФ ПГНИУ для первокурсников · Пермь, 2026<br>
 Неофициальный студенческий проект. Актуальное расписание и официальные документы проверяйте на <a href="https://psu.ru/">psu.ru</a> и в <a href="https://student.psu.ru/">ЕТИС</a>.</sub>
