@@ -908,8 +908,10 @@ function bindContributionForm() {
     if (!card) return;
     selectTeacherForTip(card.dataset.pickTeacher);
   });
+  let isSubmitting = false;
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (isSubmitting) return;
     const status = $("#contributionStatus");
     if (typeSelect?.value === "teacherTip" && !$("#selectedTeacherInput")?.value) {
       setFormStatus(status, "Выбери преподавателя из списка выше.", true);
@@ -917,19 +919,34 @@ function bindContributionForm() {
       return;
     }
     if (!form.reportValidity()) return;
-    const payload = buildContributionPayload(form);
-    state.lastContributionPayload = payload;
-    contributionForLocalRender(payload);
-    if (REMOTE_STATS) REMOTE_STATS.totalSubmissions = Number(REMOTE_STATS.totalSubmissions || 0) + 1;
-    trackEvent("content_submission", { type: payload.type });
-    const result = await postWebhook(CONFIG.CONTENT_WEBHOOK_URL || CONFIG.APPS_SCRIPT_URL, payload);
-    if (result.sent) setFormStatus(status, "Отправлено в Telegram-бот на проверку! Статус обновится в списке справа.");
-    else if (result.reason === "not_configured") setFormStatus(status, "Сохранено локально.");
-    else setFormStatus(status, "Сохранено локально, но сервер сейчас не ответил. Попробуй чуть позже.", true);
-    form.reset();
-    selectTeacherForTip("");
-    updateContributionFormFields();
-    renderStatsSection();
+    isSubmitting = true;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const originalBtnText = submitBtn ? submitBtn.textContent : "";
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Отправляем…";
+    }
+    try {
+      const payload = buildContributionPayload(form);
+      state.lastContributionPayload = payload;
+      contributionForLocalRender(payload);
+      if (REMOTE_STATS) REMOTE_STATS.totalSubmissions = Number(REMOTE_STATS.totalSubmissions || 0) + 1;
+      trackEvent("content_submission", { type: payload.type });
+      const result = await postWebhook(CONFIG.CONTENT_WEBHOOK_URL || CONFIG.APPS_SCRIPT_URL, payload);
+      if (result.sent) setFormStatus(status, "Отправлено в Telegram-бот на проверку! Статус обновится в списке справа.");
+      else if (result.reason === "not_configured") setFormStatus(status, "Сохранено локально.");
+      else setFormStatus(status, "Сохранено локально, но сервер сейчас не ответил. Попробуй чуть позже.", true);
+      form.reset();
+      selectTeacherForTip("");
+      updateContributionFormFields();
+      renderStatsSection();
+    } finally {
+      isSubmitting = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalBtnText || "Отправить материал";
+      }
+    }
   });
   updateContributionFormFields();
   renderSubmissionHistory();
@@ -976,22 +993,39 @@ function renderBugHistory() {
 function bindBugForm() {
   $$("[data-open-report]").forEach((button) => button.addEventListener("click", openReport));
   const form = $("#bugReportForm");
+  let isBugSubmitting = false;
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (isBugSubmitting) return;
     if (!form.reportValidity()) return;
-    const payload = buildBugPayload(form);
-    state.lastBugPayload = payload;
-    const reports = readStorage(STORAGE.bugReports, []);
-    reports.unshift(payload);
-    writeStorage(STORAGE.bugReports, reports.slice(0, 100));
-    renderBugHistory();
-    trackEvent("bug_report_submission", { title: payload.title });
-    const result = await postWebhook(CONFIG.BUG_WEBHOOK_URL || CONFIG.APPS_SCRIPT_URL, payload);
-    if (result.sent) setFormStatus($("#bugStatus"), "Баг-репорт отправлен разработчикам в Telegram-бот!");
-    else if (result.reason === "not_configured") setFormStatus($("#bugStatus"), "Обращение сохранено локально.");
-    else setFormStatus($("#bugStatus"), "Обращение сохранено локально, но сервер сейчас не ответил.", true);
-    form.reset();
-    renderStatsSection();
+    isBugSubmitting = true;
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const originalBtnText = submitBtn ? submitBtn.textContent : "";
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Отправляем…";
+    }
+    try {
+      const payload = buildBugPayload(form);
+      state.lastBugPayload = payload;
+      const reports = readStorage(STORAGE.bugReports, []);
+      reports.unshift(payload);
+      writeStorage(STORAGE.bugReports, reports.slice(0, 100));
+      renderBugHistory();
+      trackEvent("bug_report_submission", { title: payload.title });
+      const result = await postWebhook(CONFIG.BUG_WEBHOOK_URL || CONFIG.APPS_SCRIPT_URL, payload);
+      if (result.sent) setFormStatus($("#bugStatus"), "Баг-репорт отправлен разработчикам в Telegram-бот!");
+      else if (result.reason === "not_configured") setFormStatus($("#bugStatus"), "Обращение сохранено локально.");
+      else setFormStatus($("#bugStatus"), "Обращение сохранено локально, но сервер сейчас не ответил.", true);
+      form.reset();
+      renderStatsSection();
+    } finally {
+      isBugSubmitting = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalBtnText || "Отправить баг";
+      }
+    }
   });
   renderBugHistory();
 }
