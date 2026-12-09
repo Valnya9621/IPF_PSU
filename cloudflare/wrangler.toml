@@ -1,0 +1,14 @@
+name = "ipf-psu-bot"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+ADMIN_USERNAMES = "gbelg"
+SITE_URL = "https://valnya9621.github.io/IPF_PSU/"
+GAS_URL = "https://script.google.com/macros/s/AKfycbx-H53xxJTApEt-T0R9IGIfBK4KSjfIcLFfUERvNDMBFAVCjkEjE7MadZ2s7gmQeByb/exec"
+
+# При деплое через Wrangler создай KV (npx wrangler kv namespace create BOT_KV)
+# и раскомментируй блок ниже:
+# [[kv_namespaces]]
+# binding = "BOT_KV"
+# id = "YOUR_KV_NAMESPACE_ID"
