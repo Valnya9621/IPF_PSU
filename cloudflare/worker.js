@@ -255,38 +255,102 @@ async function notifyBug(env, data) {
   );
 }
 
-/* ==================== КОМАНДЫ И ШАГИ БОТА ==================== */
+/* ==================== УВЕДОМЛЕНИЯ АВТОРАМ О РЕШЕНИИ ==================== */
+
+async function saveAuthorMeta(env, itemId, meta) {
+  if (!itemId || !meta || !meta.chatId) return;
+  await kvPut(
+    env,
+    `author:${itemId}`,
+    {
+      chatId: String(meta.chatId),
+      kind: meta.kind || "lifehack",
+      preview: String(meta.preview || "").slice(0, 180)
+    },
+    2592000
+  );
+}
+
+async function notifyAuthorDecision(env, targetId, action) {
+  if (!targetId) return false;
+  const raw = await kvGet(env, `author:${targetId}`);
+  if (!raw) return false;
+
+  let meta = null;
+  try {
+    meta = typeof raw === "string" ? JSON.parse(raw) : raw;
+  } catch {
+    return false;
+  }
+  if (!meta || !meta.chatId) return false;
+
+  const siteUrl = escapeTgHtml(getSiteUrl(env));
+  const preview = meta.preview ? `\n\n«${escapeTgHtml(meta.preview)}»` : "";
+  let text = "";
+
+  if (action === "approve") {
+    text = `✅ <b>Твой лайфхак одобрен и опубликован на сайте!</b>${preview}\n\nСпасибо за вклад в навигатор ИПФ! Посмотреть: <a href="${siteUrl}">сайт ИПФ ПГНИУ</a>`;
+  } else if (action === "reject") {
+    text = `❌ <b>Твой материал не прошёл модерацию</b>${preview}\n\nЕсли хочешь, можешь уточнить текст и отправить снова через «💡 Предложить лайфхак».`;
+  } else if (action === "delete_sub") {
+    text = `🗑 <b>Твой материал был снят с публикации на сайте</b>${preview}`;
+  } else if (action === "bug_done") {
+    text = `✅ <b>Баг, о котором ты сообщил, исправлен!</b>${preview}\n\nСпасибо за помощь — статус уже обновился на <a href="${siteUrl}">сайте</a>.`;
+  } else if (action === "bug_reject") {
+    text = `❌ <b>Твой баг-репорт отклонён</b>${preview}\n\nВозможно, проблема уже не воспроизводится или решена ранее.`;
+  } else {
+    return false;
+  }
+
+  const res = await tgApi(env, "sendMessage", {
+    chat_id: meta.chatId,
+    text,
+    parse_mode: "HTML",
+    disable_web_page_preview: true
+  });
+  return Boolean(res && res.ok);
+}
+
+/* ==================== КОМАНДЫ, КЛАВИАТУРЫ И ШАГИ БОТА ==================== */
+
+function buildMainReplyKeyboard(isAdmin) {
+  const rows = [
+    [{ text: "💡 Предложить лайфхак" }, { text: "🐞 Сообщить о баге" }]
+  ];
+  if (isAdmin) {
+    rows.push([{ text: "📋 На проверке" }, { text: "📊 Статистика" }]);
+    rows.push([{ text: "🗑 Удалить с сайта" }, { text: "🏠 Главное меню" }]);
+  } else {
+    rows.push([{ text: "🌐 Сайт ИПФ" }, { text: "🏠 Главное меню" }]);
+  }
+  return {
+    keyboard: rows,
+    resize_keyboard: true,
+    is_persistent: true
+  };
+}
+
+function buildBackReplyKeyboard() {
+  return {
+    keyboard: [[{ text: "⬅️ Назад" }, { text: "🏠 Главное меню" }]],
+    resize_keyboard: true,
+    is_persistent: true
+  };
+}
 
 async function sendStartMenu(env, chatId, from) {
   const isAdmin = isAllowedAdmin(env, chatId, from);
-  const keyboard = [
-    [
-      { text: "💡 Предложить лайфхак", callback_data: "user_lifehack" },
-      { text: "🐞 Сообщить о баге", callback_data: "user_bug" }
-    ],
-    [
-      { text: "🌐 Открыть сайт ИПФ", url: getSiteUrl(env) }
-    ]
-  ];
-  if (isAdmin) {
-    keyboard.push([
-      { text: "📊 Статистика", callback_data: "cmd_stats" },
-      { text: "📋 На проверке", callback_data: "cmd_pending" }
-    ]);
-    keyboard.push([
-      { text: "🗑 Удалить опубликованное", callback_data: "cmd_published" }
-    ]);
-  }
-
+  const siteUrl = escapeTgHtml(getSiteUrl(env));
   const roleLine = isAdmin
     ? "\n\n🛡 <b>Вы вошли как администратор</b> — новые заявки и баги автоматически приходят в этот чат."
     : "";
 
   await tgApi(env, "sendMessage", {
     chat_id: chatId,
-    text: "👋 <b>Привет! Это бот «Навигатора первокурсника ИПФ ПГНИУ».</b>\n\nВыбери действие ниже — можешь сразу предложить лайфхак для первокурсников или сообщить о баге на сайте." + roleLine,
+    text: `👋 <b>Привет! Это бот «Навигатора первокурсника ИПФ ПГНИУ».</b>\n\nВыбери действие в меню внизу экрана — можно предложить лайфхак, сообщить о баге или открыть <a href="${siteUrl}">сайт ИПФ ПГНИУ</a>.${roleLine}`,
     parse_mode: "HTML",
-    reply_markup: { inline_keyboard: keyboard }
+    disable_web_page_preview: true,
+    reply_markup: buildMainReplyKeyboard(isAdmin)
   });
 }
 
@@ -301,6 +365,7 @@ async function getUserStep(env, chatId) {
 }
 
 async function sendAdminStats(env, chatId) {
+  const backMarkup = buildBackReplyKeyboard();
   try {
     const res = await callGasGet(env, "action=admin_lists");
     if (!res || !res.ok) throw new Error("bad admin_lists");
@@ -314,39 +379,71 @@ async function sendAdminStats(env, chatId) {
       `💡 Материалы: <b>${Number(st.totalSubmissions || 0)}</b> всего (<b>${(res.approved || []).length}</b> одобрено, <b>${(res.pending || []).length}</b> на проверке)`,
       `🐞 Баги: <b>${Number(bs.inWork || 0)}</b> в работе, <b>${Number(bs.resolved || 0)}</b> пофикшено`
     ];
-    await tgApi(env, "sendMessage", { chat_id: chatId, text: lines.join("\n"), parse_mode: "HTML" });
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      text: lines.join("\n"),
+      parse_mode: "HTML",
+      reply_markup: backMarkup
+    });
   } catch (err) {
-    await tgApi(env, "sendMessage", { chat_id: chatId, text: "⚠️ Не удалось получить статистику из Google Таблицы. Попробуй через пару секунд." });
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      text: "⚠️ Не удалось получить статистику из Google Таблицы. Попробуй через пару секунд.",
+      reply_markup: backMarkup
+    });
   }
 }
 
 async function sendPendingList(env, chatId) {
+  const backMarkup = buildBackReplyKeyboard();
   try {
     const res = await callGasGet(env, "action=admin_lists");
     const list = (res && res.pending) || [];
     if (!list.length) {
-      await tgApi(env, "sendMessage", { chat_id: chatId, text: "✅ Новых материалов на проверке нет." });
+      await tgApi(env, "sendMessage", {
+        chat_id: chatId,
+        text: "✅ Новых материалов на проверке нет.",
+        reply_markup: backMarkup
+      });
       return;
     }
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      text: `📋 <b>Материалы на проверке (${list.length}):</b>`,
+      parse_mode: "HTML",
+      reply_markup: backMarkup
+    });
     for (const item of list.slice(0, 8)) {
       await notifySubmission(env, item, chatId);
     }
   } catch (err) {
-    await tgApi(env, "sendMessage", { chat_id: chatId, text: "⚠️ Не удалось загрузить список заявок." });
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      text: "⚠️ Не удалось загрузить список заявок.",
+      reply_markup: backMarkup
+    });
   }
 }
 
 async function sendPublishedList(env, chatId) {
+  const backMarkup = buildBackReplyKeyboard();
   try {
     const res = await callGasGet(env, "action=admin_lists");
     const list = (res && res.approved) || [];
     if (!list.length) {
       await tgApi(env, "sendMessage", {
         chat_id: chatId,
-        text: "📭 Сейчас на сайте нет опубликованных через бота материалов (базовые карточки из data/lifehacks.json редактируются в репозитории)."
+        text: "📭 Сейчас на сайте нет опубликованных через бота материалов (базовые карточки из data/lifehacks.json редактируются в репозитории).",
+        reply_markup: backMarkup
       });
       return;
     }
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      text: `🗑 <b>Опубликовано через бота (${list.length}):</b>`,
+      parse_mode: "HTML",
+      reply_markup: backMarkup
+    });
     for (const item of list.slice(0, 12)) {
       const typeLabel = TYPE_LABELS[item.type] || item.type || "Материал";
       await tgApi(env, "sendMessage", {
@@ -361,7 +458,11 @@ async function sendPublishedList(env, chatId) {
       });
     }
   } catch (err) {
-    await tgApi(env, "sendMessage", { chat_id: chatId, text: "⚠️ Не удалось загрузить опубликованные материалы." });
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      text: "⚠️ Не удалось загрузить опубликованные материалы.",
+      reply_markup: backMarkup
+    });
   }
 }
 
@@ -372,6 +473,7 @@ function submitFromTelegram(env, ctx, msg, kind, rawContent) {
   const now = new Date().toISOString();
   const lines = content.split(/\r?\n/);
   const shortTitle = lines[0].slice(0, 80);
+  const mainMarkup = buildMainReplyKeyboard(isAllowedAdmin(env, chatId, msg.from));
 
   if (kind === "lifehack") {
     const payload = {
@@ -388,9 +490,14 @@ function submitFromTelegram(env, ctx, msg, kind, rawContent) {
     };
     ctx.waitUntil(
       Promise.all([
+        saveAuthorMeta(env, payload.id, { chatId, kind: "lifehack", preview: content }),
         callGasPost(env, payload),
         notifySubmission(env, payload),
-        tgApi(env, "sendMessage", { chat_id: chatId, text: "✅ Лайфхак отправлен админам на проверку! Спасибо 🙌" })
+        tgApi(env, "sendMessage", {
+          chat_id: chatId,
+          text: "✅ Лайфхак отправлен админам на проверку! Как только его рассмотрят, я напишу тебе сюда 🙌",
+          reply_markup: mainMarkup
+        })
       ])
     );
   } else if (kind === "bug") {
@@ -406,9 +513,14 @@ function submitFromTelegram(env, ctx, msg, kind, rawContent) {
     };
     ctx.waitUntil(
       Promise.all([
+        saveAuthorMeta(env, payload.id, { chatId, kind: "bug", preview: content }),
         callGasPost(env, payload),
         notifyBug(env, payload),
-        tgApi(env, "sendMessage", { chat_id: chatId, text: "✅ Баг-репорт передан разработчикам! Спасибо за помощь 🐞" })
+        tgApi(env, "sendMessage", {
+          chat_id: chatId,
+          text: "✅ Баг-репорт передан разработчикам! Когда баг проверят или исправят, я пришлю уведомление 🐞",
+          reply_markup: mainMarkup
+        })
       ])
     );
   }
@@ -428,7 +540,7 @@ async function handleCallbackQuery(env, ctx, cb) {
     await tgApi(env, "sendMessage", {
       chat_id: chatId,
       text: "💡 Напиши свой лайфхак одним сообщением (можно с заголовком в первой строке) — я сразу передам его админам на проверку.",
-      reply_markup: { inline_keyboard: [[{ text: "Отмена", callback_data: "user_cancel" }]] }
+      reply_markup: buildBackReplyKeyboard()
     });
     return;
   }
@@ -439,7 +551,7 @@ async function handleCallbackQuery(env, ctx, cb) {
     await tgApi(env, "sendMessage", {
       chat_id: chatId,
       text: "🐞 Опиши баг одним сообщением (что именно не работает и в каком разделе) — я сразу отправлю его разработчикам.",
-      reply_markup: { inline_keyboard: [[{ text: "Отмена", callback_data: "user_cancel" }]] }
+      reply_markup: buildBackReplyKeyboard()
     });
     return;
   }
@@ -517,12 +629,15 @@ async function handleCallbackQuery(env, ctx, cb) {
     ])
   );
 
+  const authorNotified = await notifyAuthorDecision(env, targetId, action);
+  const notifiedBadge = authorNotified ? " · <i>автор уведомлён</i>" : "";
+
   if (cb.message && statusTag) {
     const originalText = escapeTgHtml(cb.message.text || "");
     await tgApi(env, "editMessageText", {
       chat_id: chatId,
       message_id: cb.message.message_id,
-      text: `${originalText}\n\n${statusTag} (${escapeTgHtml(adminName)})`,
+      text: `${originalText}\n\n${statusTag} (${escapeTgHtml(adminName)})${notifiedBadge}`,
       parse_mode: "HTML",
       reply_markup: nextMarkup
     });
@@ -536,10 +651,49 @@ async function handleTelegramMessage(env, ctx, msg) {
   if (!chatId || !text) return;
 
   await registerAdminIfMatched(env, msg.chat, msg.from);
+  const isAdmin = isAllowedAdmin(env, chatId, msg.from);
 
-  if (cmd.startsWith("/start") || cmd.startsWith("/menu")) {
+  if (
+    cmd.startsWith("/start") ||
+    cmd.startsWith("/menu") ||
+    text === "🏠 Главное меню" ||
+    text === "⬅️ Назад"
+  ) {
     await setUserStep(env, chatId, null);
     await sendStartMenu(env, chatId, msg.from);
+    return;
+  }
+
+  if (text === "🌐 Сайт ИПФ") {
+    await setUserStep(env, chatId, null);
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      text: "🌐 <b>Навигатор первокурсника ИПФ ПГНИУ</b>\n\nОткрой сайт по кнопке ниже:",
+      parse_mode: "HTML",
+      reply_markup: {
+        inline_keyboard: [[{ text: "🌐 Открыть сайт ИПФ ПГНИУ", url: getSiteUrl(env) }]]
+      }
+    });
+    return;
+  }
+
+  if (text === "💡 Предложить лайфхак") {
+    await setUserStep(env, chatId, "lifehack");
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      text: "💡 Напиши свой лайфхак одним сообщением (можно с заголовком в первой строке) — я сразу передам его админам на проверку.",
+      reply_markup: buildBackReplyKeyboard()
+    });
+    return;
+  }
+
+  if (text === "🐞 Сообщить о баге") {
+    await setUserStep(env, chatId, "bug");
+    await tgApi(env, "sendMessage", {
+      chat_id: chatId,
+      text: "🐞 Опиши баг одним сообщением (что именно не работает и в каком разделе) — я сразу отправлю его разработчикам.",
+      reply_markup: buildBackReplyKeyboard()
+    });
     return;
   }
 
@@ -553,7 +707,7 @@ async function handleTelegramMessage(env, ctx, msg) {
       await tgApi(env, "sendMessage", {
         chat_id: chatId,
         text: "💡 Напиши свой лайфхак следующим сообщением:",
-        reply_markup: { inline_keyboard: [[{ text: "Отмена", callback_data: "user_cancel" }]] }
+        reply_markup: buildBackReplyKeyboard()
       });
     }
     return;
@@ -569,33 +723,48 @@ async function handleTelegramMessage(env, ctx, msg) {
       await tgApi(env, "sendMessage", {
         chat_id: chatId,
         text: "🐞 Опиши баг следующим сообщением:",
-        reply_markup: { inline_keyboard: [[{ text: "Отмена", callback_data: "user_cancel" }]] }
+        reply_markup: buildBackReplyKeyboard()
       });
     }
     return;
   }
 
-  if (cmd.startsWith("/stats")) {
-    if (!isAllowedAdmin(env, chatId, msg.from)) {
-      await tgApi(env, "sendMessage", { chat_id: chatId, text: "⛔ Эта команда доступна только администратору." });
+  if (cmd.startsWith("/stats") || text === "📊 Статистика") {
+    await setUserStep(env, chatId, null);
+    if (!isAdmin) {
+      await tgApi(env, "sendMessage", {
+        chat_id: chatId,
+        text: "⛔ Эта команда доступна только администратору.",
+        reply_markup: buildMainReplyKeyboard(false)
+      });
       return;
     }
     await sendAdminStats(env, chatId);
     return;
   }
 
-  if (cmd.startsWith("/pending")) {
-    if (!isAllowedAdmin(env, chatId, msg.from)) {
-      await tgApi(env, "sendMessage", { chat_id: chatId, text: "⛔ Эта команда доступна только администратору." });
+  if (cmd.startsWith("/pending") || text === "📋 На проверке") {
+    await setUserStep(env, chatId, null);
+    if (!isAdmin) {
+      await tgApi(env, "sendMessage", {
+        chat_id: chatId,
+        text: "⛔ Эта команда доступна только администратору.",
+        reply_markup: buildMainReplyKeyboard(false)
+      });
       return;
     }
     await sendPendingList(env, chatId);
     return;
   }
 
-  if (cmd.startsWith("/published") || cmd.startsWith("/delete")) {
-    if (!isAllowedAdmin(env, chatId, msg.from)) {
-      await tgApi(env, "sendMessage", { chat_id: chatId, text: "⛔ Эта команда доступна только администратору." });
+  if (cmd.startsWith("/published") || cmd.startsWith("/delete") || text === "🗑 Удалить с сайта") {
+    await setUserStep(env, chatId, null);
+    if (!isAdmin) {
+      await tgApi(env, "sendMessage", {
+        chat_id: chatId,
+        text: "⛔ Эта команда доступна только администратору.",
+        reply_markup: buildMainReplyKeyboard(false)
+      });
       return;
     }
     await sendPublishedList(env, chatId);
@@ -612,7 +781,8 @@ async function handleTelegramMessage(env, ctx, msg) {
   if (msg.chat && msg.chat.type === "private") {
     await tgApi(env, "sendMessage", {
       chat_id: chatId,
-      text: "Чтобы предложить лайфхак — нажми /lifehack, сообщить о баге — /bug, открыть меню — /start."
+      text: "Выбери действие на клавиатуре внизу экрана — или нажми /start.",
+      reply_markup: buildMainReplyKeyboard(isAdmin)
     });
   }
 }
