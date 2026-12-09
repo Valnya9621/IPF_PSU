@@ -327,14 +327,20 @@ function updateThemeButton() {
 
 /* ------------------------------ Лайфхаки ------------------------------ */
 function allLifehacks() {
-  const approvedItems = getApprovedItems("lifehack").map((item) => ({
-    id: item.id, title: item.title, category: item.category || "От студентов", content: item.content,
-    author: "Одобрено · студент ИПФ", isPending: false, createdAt: (item.createdAt || "").slice(0, 10)
-  }));
-  const userItems = getPendingItems("lifehack").map((item) => ({
-    id: item.id, title: item.title, category: item.category || "От студентов", content: item.content,
-    author: item.author || "Студент ИПФ", isPending: true, createdAt: item.createdAt
-  }));
+  const approvedItems = getApprovedItems("lifehack").map((item) => {
+    const topic = item.category && item.category !== "От студентов" ? ` · ${item.category}` : "";
+    return {
+      id: item.id, title: item.title, category: "От студентов", isStudent: true, content: item.content,
+      author: `Одобрено · студент ИПФ${topic}`, isPending: false, createdAt: (item.createdAt || "").slice(0, 10)
+    };
+  });
+  const userItems = getPendingItems("lifehack").map((item) => {
+    const topic = item.category && item.category !== "От студентов" ? ` · ${item.category}` : "";
+    return {
+      id: item.id, title: item.title, category: "От студентов", isStudent: true, content: item.content,
+      author: `${item.author || "Студент ИПФ"}${topic}`, isPending: true, createdAt: item.createdAt
+    };
+  });
   return [...(DATA.lifehacks || []).map((item) => ({ ...item, isPending: false })), ...approvedItems, ...userItems];
 }
 
@@ -358,7 +364,8 @@ function renderLifehacks() {
   const query = $("#lifehackSearch").value.trim().toLowerCase();
   const likes = readStorage(STORAGE.likes, {});
   const items = allLifehacks().filter((item) => {
-    const matchCategory = state.lifehackCategory === "all" || item.category === state.lifehackCategory;
+    const matchCategory = state.lifehackCategory === "all"
+      || (state.lifehackCategory === "От студентов" ? (item.isStudent || item.category === "От студентов") : item.category === state.lifehackCategory);
     const haystack = `${item.title} ${item.content} ${item.category} ${item.author || ""}`.toLowerCase();
     return matchCategory && haystack.includes(query);
   });
