@@ -25,14 +25,14 @@ const STORAGE = {
   submissions: "ipf_submissions_v1",
   bugReports: "ipf_bug_reports_v1",
   teacherTips: "ipf_teacher_tips_v1",
-  analytics: "ipf_analytics_v1"
+  analytics: "ipf_analytics_v1",
+  remoteCache: "ipf_remote_cache_v1"
 };
 
 const DATA_FILES = {
   lifehacks: "data/lifehacks.json",
   templates: "data/templates.json",
   teachers: "data/teachers.json",
-  quotes: "data/quotes.json",
   spots: "data/spots.json",
   glossary: "data/glossary.json",
   milestones: "data/milestones.json"
@@ -43,7 +43,6 @@ const state = {
   activeTab: "home",
   lifehackCategory: "all",
   templateType: "all",
-  quoteFilter: "all",
   lastContributionPayload: null,
   lastBugPayload: null,
   qrLoader: null
@@ -227,7 +226,7 @@ function addPendingBadge(isPending, item = null) {
 /* ------------------------------ Навигация ------------------------------ */
 const TAB_LABELS = {
   home: "Главная", lifehacks: "Лайфхаки", templates: "Шаблоны", teachers: "Преподаватели",
-  quotes: "Цитаты", spots: "Где поесть", glossary: "Словарик", campus: "Кампус и FAQ",
+  spots: "Где поесть", glossary: "Словарик", campus: "Кампус и FAQ",
   contribute: "Материалы студентов", support: "Поддержка"
 };
 
@@ -237,7 +236,6 @@ const TAB_GROUPS = {
   templates: "study",
   glossary: "study",
   teachers: "people",
-  quotes: "home",
   campus: "campus",
   spots: "campus",
   contribute: "help",
@@ -263,10 +261,13 @@ function openTab(tabName, options = {}) {
   $("#mainNav")?.classList.remove("is-open");
   $("#menuToggle")?.setAttribute("aria-expanded", "false");
   if (!options.keepScroll) window.scrollTo({ top: 0, behavior: "smooth" });
-  if (tab === "home") renderStatsSection();
+  if (tab === "home") {
+    renderHomeTopLifehacks();
+    renderStatsSection();
+  }
   if (tab === "contribute") updateContributionFormFields();
   trackEvent("tab_view", { tab, label: TAB_LABELS[tab] });
-  if (["home", "lifehacks", "quotes", "contribute", "support"].includes(tab)) {
+  if (["home", "lifehacks", "contribute", "support"].includes(tab)) {
     refreshRemoteDataIfStale();
   }
   if (options.updateHash !== false && history.replaceState) {
@@ -325,31 +326,82 @@ function updateThemeButton() {
   }
 }
 
-/* ------------------------------ Лайфхаки ------------------------------ */
+/* ------------------------------ Лайфхаки и Топ-3 ------------------------------ */
+const STUDENT_COVER_POOL = [
+  { image: "assets/img/psu/campus-fountain.jpg", imagePosition: "center 55%" },
+  { image: "assets/img/psu/ipf-1.jpg", imagePosition: "center 52%" },
+  { image: "assets/img/psu/freshmen-day.jpg", imagePosition: "center 45%" },
+  { image: "assets/img/psu/seminar-students.jpg", imagePosition: "center 35%" },
+  { image: "assets/img/psu/campus-club.jpg", imagePosition: "center 35%" },
+  { image: "assets/img/psu/study-2.jpg", imagePosition: "center 22%" }
+];
+
+function pickStudentCover(seed) {
+  const str = String(seed || "");
+  let hash = 0;
+  for (let i = 0; i < str.length; i++) hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+  return STUDENT_COVER_POOL[hash % STUDENT_COVER_POOL.length];
+}
+
 function allLifehacks() {
   const approvedItems = getApprovedItems("lifehack").map((item) => {
     const topic = item.category && item.category !== "От студентов" ? ` · ${item.category}` : "";
+    const cover = item.image ? { image: item.image, imagePosition: item.imagePosition || "center center" } : pickStudentCover(item.id || item.title);
     return {
-      id: item.id, title: item.title, category: "От студентов", isStudent: true, content: item.content,
+      id: item.id, title: item.title, category: "От студентов", isStudent: true, isRemote: true, content: item.content,
+      image: cover.image, imagePosition: cover.imagePosition,
       author: `Одобрено · студент ИПФ${topic}`, isPending: false, createdAt: (item.createdAt || "").slice(0, 10)
     };
   });
   const userItems = getPendingItems("lifehack").map((item) => {
     const topic = item.category && item.category !== "От студентов" ? ` · ${item.category}` : "";
+    const cover = item.image ? { image: item.image, imagePosition: item.imagePosition || "center center" } : pickStudentCover(item.id || item.title);
     return {
       id: item.id, title: item.title, category: "От студентов", isStudent: true, content: item.content,
+      image: cover.image, imagePosition: cover.imagePosition,
       author: `${item.author || "Студент ИПФ"}${topic}`, isPending: true, createdAt: item.createdAt
     };
   });
   return [...(DATA.lifehacks || []).map((item) => ({ ...item, isPending: false })), ...approvedItems, ...userItems];
 }
 
-function renderLifehackCard(item, likes) {
+function renderHomeTopLifehacks(animate = false) {
+  const root = $("#homeTopLifehacks");
+  if (!root) return;
+  const likes = readStorage(STORAGE.likes, {});
+  const ranked = allLifehacks()
+    .map((item, idx) => ({
+      item,
+      idx,
+      count: getLikeCount(`lifehack:${item.id}`, item.helpful, Boolean(likes[`lifehack:${item.id}`]))
+    }))
+    .sort((a, b) => (b.count - a.count) || (a.idx - b.idx))
+    .slice(0, 3);
+
+  root.innerHTML = ranked.length
+    ? ranked.map((entry, pos) => {
+        const cls = animate ? "top-lifehack-item remote-reveal" : "top-lifehack-item";
+        const snippet = String(entry.item.content || "").trim();
+        const shortText = snippet.length > 92 ? `${snippet.slice(0, 92).trim()}…` : snippet;
+        return `<button class="${cls}" type="button" data-tab="lifehacks">
+          <span class="top-rank">0${pos + 1}</span>
+          <span class="top-lifehack-copy">
+            <strong>${escapeHTML(entry.item.title)}</strong>
+            <small>${escapeHTML(shortText)}</small>
+          </span>
+          <span class="top-like-pill${animate ? " stat-pop" : ""}">♥ ${entry.count}</span>
+        </button>`;
+      }).join("")
+    : '<p class="muted small">Загружаем популярные лайфхаки…</p>';
+}
+
+function renderLifehackCard(item, likes, animateRemote = false) {
   const liked = Boolean(likes[`lifehack:${item.id}`]);
   const count = getLikeCount(`lifehack:${item.id}`, item.helpful, liked);
   const image = safeURL(item.image);
   const imgPos = item.imagePosition ? ` style="object-position: ${escapeHTML(item.imagePosition)};"` : "";
-  return `<article class="content-card">
+  const animClass = animateRemote && item.isRemote ? " remote-reveal" : "";
+  return `<article class="content-card${animClass}">
     ${image ? `<img class="card-illustration" src="${escapeHTML(image)}" alt="" loading="lazy"${imgPos} onerror="this.remove()">` : `<div class="card-illustration" aria-hidden="true">✦</div>`}
     <div class="card-topline"><span class="card-category">${escapeHTML(item.category || "От студентов")}</span>${addPendingBadge(item.isPending, item)}</div>
     <h3>${escapeHTML(item.title)}</h3><p>${escapeHTML(item.content)}</p>
@@ -358,7 +410,7 @@ function renderLifehackCard(item, likes) {
   </article>`;
 }
 
-function renderLifehacks() {
+function renderLifehacks(animateRemote = false) {
   const grid = $("#lifehacksGrid");
   if (!grid) return;
   const query = $("#lifehackSearch").value.trim().toLowerCase();
@@ -393,7 +445,7 @@ function renderLifehacks() {
         <span class="category-divider-line" aria-hidden="true"></span>
         <span class="category-divider-count">${groupItems.length}</span>
       </div>
-      <div class="card-grid">${groupItems.map((item) => renderLifehackCard(item, likes)).join("")}</div>
+      <div class="card-grid">${groupItems.map((item) => renderLifehackCard(item, likes, animateRemote)).join("")}</div>
     </section>`);
   });
 
@@ -553,77 +605,13 @@ function bindTeachers() {
   });
 }
 
-/* ------------------------------ Цитаты ------------------------------ */
-function allQuotes() {
-  const approvedQuotes = getApprovedItems("quote").map((item) => ({
-    id: item.id, quote: item.content, attribution: "Студент ИПФ", date: (item.createdAt || localDateString()).slice(0, 10), sourceType: "student", isPending: false
-  }));
-  const additions = getPendingItems("quote").map((item) => ({
-    id: item.id, quote: item.content, attribution: item.author || "Студент ИПФ", date: item.createdAt.slice(0, 10), sourceType: "student", isPending: true
-  }));
-  return [...(DATA.quotes || []).map((item) => ({ ...item, isPending: false })), ...approvedQuotes, ...additions]
-    .filter((item) => item.date && item.date <= localDateString())
-    .sort((a, b) => b.date.localeCompare(a.date));
-}
-
-function localDateString() {
-  const now = new Date();
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 10);
-}
-
-function renderQuotes() {
-  const quotes = allQuotes();
-  const latest = quotes[0];
-  const dayWrap = $("#dailyQuote");
-  const dayByline = $("#dailyQuoteByline");
-  if (latest) {
-    dayWrap.innerHTML = `<blockquote>“${escapeHTML(latest.quote)}”</blockquote>`;
-    dayByline.textContent = `${latest.attribution || "Без подписи"} · ${latest.date}`;
-  } else {
-    dayWrap.innerHTML = "<p>Пока нет опубликованных цитат.</p>";
-    dayByline.textContent = "Добавь первую запись в архив.";
-  }
-  if ($("#homeQuote")) {
-    $("#homeQuote").innerHTML = latest ? `<p>“${escapeHTML(latest.quote)}”</p>` : "<p>Пока нет цитаты дня.</p>";
-    $("#homeQuoteByline").textContent = latest ? latest.attribution : "";
-  }
-  const type = $("#quoteFilter")?.value || state.quoteFilter;
-  const filtered = quotes.filter((item) => {
-    if (type === "all") return true;
-    if (type === "template") return item.isTemplate || item.sourceType === "template";
-    return item.sourceType === type;
-  });
-  $("#quoteCount").textContent = `${filtered.length} ${pluralize(filtered.length, ["запись", "записи", "записей"])}`;
-  const grid = $("#quotesGrid");
-  grid.innerHTML = filtered.length ? filtered.map((item) => {
-    const likes = readStorage(STORAGE.likes, {});
-    const heart = Boolean(likes[`quote-heart:${item.id}`]);
-    const fire = Boolean(likes[`quote-fire:${item.id}`]);
-    const heartCount = getLikeCount(`quote-heart:${item.id}`, 0, heart);
-    const fireCount = getLikeCount(`quote-fire:${item.id}`, 0, fire);
-    return `<article class="content-card quote-card"><div class="card-topline"><span class="card-category">${escapeHTML(item.sourceType === "teacher" ? "От преподавателя" : item.sourceType === "student" ? "От студента" : "Пример заполнения")}</span>${addPendingBadge(item.isPending)}</div><blockquote>“${escapeHTML(item.quote)}”</blockquote><div class="card-meta">${escapeHTML(item.attribution || "Без подписи")} · ${escapeHTML(item.date)}</div><div class="card-actions"><button class="reaction-button ${heart ? "is-liked" : ""}" data-like="quote-heart" data-id="${escapeHTML(item.id)}" aria-pressed="${heart}">❤️ <b>${heartCount}</b></button><button class="reaction-button ${fire ? "is-liked" : ""}" data-like="quote-fire" data-id="${escapeHTML(item.id)}" aria-pressed="${fire}">🔥 <b>${fireCount}</b></button>${item.isPending ? `<button class="mini-button danger-mini" type="button" data-delete-submission="${escapeHTML(item.id || "")}">Удалить</button>` : ""}</div></article>`;
-  }).join("") : '<div class="empty-state"><strong>В этой категории пока пусто</strong>Предложи первую запись.</div>';
-}
-
-function pluralize(number, forms) {
-  const mod10 = number % 10, mod100 = number % 100;
-  if (mod10 === 1 && mod100 !== 11) return forms[0];
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return forms[1];
-  return forms[2];
-}
-
-function bindQuotes() {
-  $("#quoteFilter")?.addEventListener("change", () => { state.quoteFilter = $("#quoteFilter").value; renderQuotes(); trackEvent("filter_quotes", { filter: state.quoteFilter }); });
-  $("[data-prefill-quote]")?.addEventListener("click", () => { $("#contributionType").value = "quote"; openTab("contribute"); });
-}
-
 /* ------------------------------ Места и блюда ------------------------------ */
 function allSpots() {
   const approvedSpots = getApprovedItems("spot").map((item) => ({
     id: item.id, name: item.title, kind: item.related || "Место / блюдо", description: item.content,
     price: item.price === "" || item.price === null || item.price === undefined ? null : Number(item.price),
     budget: item.price !== "" && item.price !== null && item.price !== undefined && Number(item.price) <= 350,
+    image: item.image || "assets/img/spots/tea-pastry.jpg", imagePosition: "center 55%",
     wishes: [], isPending: false
   }));
   const additions = getPendingItems("spot").map((item) => {
@@ -631,6 +619,7 @@ function allSpots() {
     return {
       id: item.id, name: item.title, kind: item.related || "Место / блюдо", description: item.content,
       price: hasPrice ? Number(item.price) : null, budget: hasPrice && Number(item.price) <= 350,
+      image: item.image || "assets/img/spots/tea-pastry.jpg", imagePosition: "center 55%",
       wishes: [], isPending: true
     };
   });
@@ -831,10 +820,10 @@ function deleteSubmission(key) {
   const tips = readStorage(STORAGE.teacherTips, []).filter(match);
   writeStorage(STORAGE.submissions, submissions);
   writeStorage(STORAGE.teacherTips, tips);
+  renderHomeTopLifehacks();
   renderLifehacks();
   renderTemplates();
   renderTeachers();
-  renderQuotes();
   renderSpots();
   renderGlossary();
   renderSubmissionHistory();
@@ -845,10 +834,10 @@ function deleteSubmission(key) {
 function clearAllSubmissions() {
   writeStorage(STORAGE.submissions, []);
   writeStorage(STORAGE.teacherTips, []);
+  renderHomeTopLifehacks();
   renderLifehacks();
   renderTemplates();
   renderTeachers();
-  renderQuotes();
   renderSpots();
   renderGlossary();
   renderSubmissionHistory();
@@ -1131,6 +1120,48 @@ function bindShare() {
 /* ------------------------------ Реакции и статистика ------------------------------ */
 const globalLikes = {};
 
+function applyRemotePayload(payload) {
+  if (!payload) return false;
+  if (payload.likes) {
+    Object.entries(payload.likes).forEach(([k, v]) => { globalLikes[k] = Number(v || 0); });
+  }
+  if (payload.stats && typeof payload.stats === "object") {
+    REMOTE_STATS = {
+      totalLikes: Number(payload.stats.totalLikes || 0),
+      totalViews: Number(payload.stats.totalViews || 0),
+      totalDownloads: Number(payload.stats.totalDownloads || 0),
+      totalSubmissions: Number(payload.stats.totalSubmissions || 0)
+    };
+  }
+  if (Array.isArray(payload.approved)) {
+    REMOTE_APPROVED.splice(0, REMOTE_APPROVED.length, ...payload.approved);
+  }
+  if (payload.submissionStatuses) {
+    Object.assign(REMOTE_SUBMISSION_STATUSES, payload.submissionStatuses);
+  }
+  if (payload.bugStatuses) {
+    Object.assign(REMOTE_BUG_STATUSES, payload.bugStatuses);
+  }
+  return Boolean(payload.likes || payload.stats);
+}
+
+function restoreRemoteCache() {
+  try {
+    const raw = sessionStorage.getItem(STORAGE.remoteCache);
+    if (!raw) return false;
+    const cached = JSON.parse(raw);
+    return applyRemotePayload(cached);
+  } catch {
+    return false;
+  }
+}
+
+function saveRemoteCache(payload) {
+  try {
+    sessionStorage.setItem(STORAGE.remoteCache, JSON.stringify(payload));
+  } catch {}
+}
+
 async function loadGlobalLikes() {
   if (CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY) {
     try {
@@ -1143,7 +1174,7 @@ async function loadGlobalLikes() {
       if (res.ok) {
         const rows = await res.json();
         rows.forEach((row) => { globalLikes[row.key] = Number(row.count || 0); });
-        return;
+        return true;
       }
     } catch (err) {
       console.warn("Не удалось загрузить общие лайки из Supabase:", err);
@@ -1156,28 +1187,11 @@ async function loadGlobalLikes() {
       let res = await fetch(`${CONFIG.APPS_SCRIPT_URL}${sep}action=public&_t=${bust}`);
       if (res.ok) {
         const payload = await res.json();
-        if (payload && payload.likes) {
-          Object.entries(payload.likes).forEach(([k, v]) => { globalLikes[k] = Number(v || 0); });
+        if (applyRemotePayload(payload)) {
+          saveRemoteCache(payload);
+          lastRemoteSyncAt = Date.now();
+          return true;
         }
-        if (payload && payload.stats && typeof payload.stats === "object") {
-          REMOTE_STATS = {
-            totalLikes: Number(payload.stats.totalLikes || 0),
-            totalViews: Number(payload.stats.totalViews || 0),
-            totalDownloads: Number(payload.stats.totalDownloads || 0),
-            totalSubmissions: Number(payload.stats.totalSubmissions || 0)
-          };
-        }
-        if (payload && Array.isArray(payload.approved)) {
-          REMOTE_APPROVED.splice(0, REMOTE_APPROVED.length, ...payload.approved);
-        }
-        if (payload && payload.submissionStatuses) {
-          Object.assign(REMOTE_SUBMISSION_STATUSES, payload.submissionStatuses);
-        }
-        if (payload && payload.bugStatuses) {
-          Object.assign(REMOTE_BUG_STATUSES, payload.bugStatuses);
-        }
-        lastRemoteSyncAt = Date.now();
-        if (payload && (payload.likes || payload.stats)) return;
       }
       res = await fetch(`${CONFIG.APPS_SCRIPT_URL}${sep}action=likes&_t=${bust}`);
       if (res.ok) {
@@ -1185,23 +1199,33 @@ async function loadGlobalLikes() {
         if (payload && payload.likes) {
           Object.entries(payload.likes).forEach(([k, v]) => { globalLikes[k] = Number(v || 0); });
           lastRemoteSyncAt = Date.now();
+          return true;
         }
       }
     } catch (err) {
       console.warn("Не удалось загрузить общие данные из Google Apps Script:", err);
     }
   }
+  return false;
+}
+
+function renderRemoteSections(animate = false) {
+  renderHomeTopLifehacks(animate);
+  renderLifehacks(animate);
+  renderTemplates();
+  renderTeachers();
+  renderSpots();
+  renderGlossary();
+  renderSubmissionHistory();
+  renderBugHistory();
+  renderStatsSection(animate);
 }
 
 async function refreshRemoteDataIfStale() {
   if (!CONFIG.APPS_SCRIPT_URL && !CONFIG.SUPABASE_URL) return;
   if (Date.now() - lastRemoteSyncAt < 15000) return;
-  await loadGlobalLikes();
-  renderLifehacks();
-  renderQuotes();
-  renderSubmissionHistory();
-  renderBugHistory();
-  renderStatsSection();
+  const ok = await loadGlobalLikes();
+  if (ok) renderRemoteSections(true);
 }
 
 async function syncGlobalLike(key, delta) {
@@ -1265,18 +1289,6 @@ function collectAnalyticsSnapshot() {
       count: getLikeCount(key, item.helpful, Boolean(likes[key]))
     });
   });
-  allQuotes().forEach((item) => {
-    const heartKey = `quote-heart:${item.id}`;
-    const fireKey = `quote-fire:${item.id}`;
-    const totalQuote = getLikeCount(heartKey, 0, Boolean(likes[heartKey])) + getLikeCount(fireKey, 0, Boolean(likes[fireKey]));
-    rows.push({
-      type: "Цитата",
-      id: item.id,
-      title: item.quote.slice(0, 72) + (item.quote.length > 72 ? "…" : ""),
-      category: item.attribution || "Архив цитат",
-      count: totalQuote
-    });
-  });
   rows.sort((a, b) => b.count - a.count);
 
   const visibleLikes = rows.reduce((sum, r) => sum + r.count, 0);
@@ -1297,24 +1309,26 @@ function collectAnalyticsSnapshot() {
   };
 }
 
-function renderStatsSection() {
+function renderStatsSection(animate = false) {
   const grid = $("#statsSummaryGrid");
   const tableWrap = $("#statsTopTable");
   if (!grid || !tableWrap) return;
 
   const snap = collectAnalyticsSnapshot();
+  const cardCls = animate ? "stat-card remote-reveal" : "stat-card";
+  const numCls = animate ? " class=\"stat-pop\"" : "";
 
   grid.innerHTML = [
     { label: "Просмотров", value: snap.summary.totalTabViews },
     { label: "Лайков", value: snap.summary.totalLikes },
     { label: "Скачиваний шаблонов", value: snap.summary.totalDownloads },
     { label: "Предложено идей", value: snap.summary.submissionsCount }
-  ].map((card) => `<div class="stat-card"><span>${escapeHTML(card.label)}</span><strong>${card.value}</strong></div>`).join("");
+  ].map((card) => `<div class="${cardCls}"><span>${escapeHTML(card.label)}</span><strong${numCls}>${card.value}</strong></div>`).join("");
 
   const topRows = snap.topItems.slice(0, 10);
   tableWrap.innerHTML = topRows.length
-    ? `<table class="stats-table"><thead><tr><th>Тип</th><th>Материал</th><th>Категория / автор</th><th>Лайки</th></tr></thead><tbody>${topRows.map((row) => `<tr><td>${escapeHTML(row.type)}</td><td>${escapeHTML(row.title)}</td><td>${escapeHTML(row.category)}</td><td><strong>${row.count}</strong></td></tr>`).join("")}</tbody></table>`
-    : '<p class="muted small">Пока нет реакций. Поставь лайки в разделах «Лайфхаки» или «Цитаты», чтобы увидеть рейтинг.</p>';
+    ? `<table class="stats-table"><thead><tr><th>Тип</th><th>Материал</th><th>Категория</th><th>Лайки</th></tr></thead><tbody>${topRows.map((row) => `<tr><td>${escapeHTML(row.type)}</td><td>${escapeHTML(row.title)}</td><td>${escapeHTML(row.category)}</td><td><strong>${row.count}</strong></td></tr>`).join("")}</tbody></table>`
+    : '<p class="muted small">Пока нет реакций. Поставь лайки в разделе «Лайфхаки», чтобы увидеть рейтинг.</p>';
 }
 
 function bindReactions() {
@@ -1334,15 +1348,19 @@ function bindReactions() {
       REMOTE_STATS.totalLikes = Math.max(0, Number(REMOTE_STATS.totalLikes || 0) + delta);
     }
 
-    if (button.dataset.like === "lifehack") renderLifehacks();
-    else if (button.dataset.like.startsWith("quote-")) renderQuotes();
+    if (button.dataset.like === "lifehack") {
+      renderHomeTopLifehacks();
+      renderLifehacks();
+    }
     renderStatsSection();
 
     trackEvent("reaction", { target: button.dataset.like, id: button.dataset.id, active: nowLiked });
     await syncGlobalLike(key, delta);
 
-    if (button.dataset.like === "lifehack") renderLifehacks();
-    else if (button.dataset.like.startsWith("quote-")) renderQuotes();
+    if (button.dataset.like === "lifehack") {
+      renderHomeTopLifehacks();
+      renderLifehacks();
+    }
     renderStatsSection();
   });
 }
@@ -1400,8 +1418,10 @@ async function initApp() {
   renderCampusMaps();
   bindBugForm();
   bindContributionForm();
+
+  const hasCachedRemote = restoreRemoteCache();
   await loadAllData();
-  await loadGlobalLikes();
+
   populateTemplateSubjects();
   populateTeacherDepartments();
   populateGlossaryCategories();
@@ -1409,20 +1429,22 @@ async function initApp() {
   bindLifehacks();
   bindTemplates();
   bindTeachers();
-  bindQuotes();
   bindSpots();
   bindGlossary();
-  renderLifehacks();
-  renderTemplates();
-  renderTeachers();
-  renderQuotes();
-  renderSpots();
-  renderGlossary();
-  renderMilestones();
-  renderSubmissionHistory();
-  renderBugHistory();
-  renderStatsSection();
-  trackEvent("site_loaded", { dataFiles: Object.keys(DATA).length });
+  renderRemoteSections(false);
+
+  if (!hasCachedRemote && CONFIG.APPS_SCRIPT_URL) {
+    $("#statsSummaryGrid")?.classList.add("is-syncing");
+    $("#homeTopLifehacks")?.classList.add("is-syncing");
+  }
+
+  // Не блокируем первый экран: подгружаем общую базу фоном и плавно анимируем обновление
+  loadGlobalLikes().then((synced) => {
+    $("#statsSummaryGrid")?.classList.remove("is-syncing");
+    $("#homeTopLifehacks")?.classList.remove("is-syncing");
+    if (synced) renderRemoteSections(true);
+    trackEvent("site_loaded", { dataFiles: Object.keys(DATA).length });
+  });
 }
 
 document.addEventListener("DOMContentLoaded", initApp);
