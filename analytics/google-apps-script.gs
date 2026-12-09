@@ -38,6 +38,14 @@ const TYPE_LABELS = {
   quote: "Цитата"
 };
 
+const SHEET_HEADERS = {
+  Likes: ["key", "count", "updatedAt"],
+  Events: ["timestamp", "event", "tab", "label", "paramsJson", "viewport"],
+  Submissions: ["id", "type", "title", "category", "related", "content", "price", "contact", "createdAt", "status"],
+  BugReports: ["id", "kind", "section", "description", "contact", "technicalContext", "createdAt", "status"],
+  Summary: ["Метрика", "Значение"]
+};
+
 function getOrCreateSheet(ss, name, headers) {
   let sheet = ss.getSheetByName(name);
   if (!sheet) {
@@ -50,14 +58,18 @@ function getOrCreateSheet(ss, name, headers) {
   return sheet;
 }
 
+function ensureSheet(ss, name) {
+  return getOrCreateSheet(ss, name, SHEET_HEADERS[name] || []);
+}
+
 function setupSpreadsheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  getOrCreateSheet(ss, SHEETS.LIKES, ["key", "count", "updatedAt"]);
-  getOrCreateSheet(ss, SHEETS.EVENTS, ["timestamp", "event", "tab", "label", "paramsJson", "viewport"]);
-  getOrCreateSheet(ss, SHEETS.SUBMISSIONS, ["id", "type", "title", "category", "related", "content", "price", "contact", "createdAt", "status"]);
-  getOrCreateSheet(ss, SHEETS.BUGS, ["id", "kind", "section", "description", "contact", "technicalContext", "createdAt", "status"]);
+  ensureSheet(ss, SHEETS.LIKES);
+  ensureSheet(ss, SHEETS.EVENTS);
+  ensureSheet(ss, SHEETS.SUBMISSIONS);
+  ensureSheet(ss, SHEETS.BUGS);
 
-  const summary = getOrCreateSheet(ss, SHEETS.SUMMARY, ["Метрика", "Значение"]);
+  const summary = ensureSheet(ss, SHEETS.SUMMARY);
   if (summary.getLastRow() < 2) {
     summary.getRange(2, 1, 4, 2).setValues([
       ["Всего лайков (сумма)", "=SUM(Likes!B2:B)"],
@@ -71,7 +83,7 @@ function setupSpreadsheet() {
 /* ==================== ЧТЕНИЕ ДАННЫХ ДЛЯ САЙТА ==================== */
 
 function readLikesMap(ss) {
-  const sheet = ss.getSheetByName(SHEETS.LIKES);
+  const sheet = ensureSheet(ss, SHEETS.LIKES);
   const values = sheet.getDataRange().getValues();
   const likes = {};
   for (let i = 1; i < values.length; i++) {
@@ -82,7 +94,7 @@ function readLikesMap(ss) {
 }
 
 function readSubmissionData(ss) {
-  const sheet = ss.getSheetByName(SHEETS.SUBMISSIONS);
+  const sheet = ensureSheet(ss, SHEETS.SUBMISSIONS);
   const values = sheet.getDataRange().getValues();
   const approved = [];
   const statuses = {};
@@ -112,7 +124,7 @@ function readSubmissionData(ss) {
 }
 
 function readBugStatuses(ss) {
-  const sheet = ss.getSheetByName(SHEETS.BUGS);
+  const sheet = ensureSheet(ss, SHEETS.BUGS);
   const values = sheet.getDataRange().getValues();
   const statuses = {};
   for (let i = 1; i < values.length; i++) {
@@ -246,6 +258,14 @@ function setTelegramWebhook() {
   if (!webAppUrl || webAppUrl.indexOf("https://script.google.com/macros/") !== 0) {
     throw new Error("Проверь WEB_APP_URL — должна быть ссылка https://script.google.com/macros/s/.../exec");
   }
+
+  try {
+    const props = PropertiesService.getScriptProperties();
+    props.deleteProperty("PROCESSED_TG_UPDATES");
+    props.deleteProperty("MAX_TG_UPDATE_ID");
+  } catch (err) {}
+
+  tgApi("deleteWebhook", { drop_pending_updates: true });
 
   const webhookRes = tgApi("setWebhook", {
     url: webAppUrl,
@@ -450,7 +470,7 @@ function getUserStep(chatId) {
 }
 
 function saveSubmissionRecord(ss, payload) {
-  const sheet = ss.getSheetByName(SHEETS.SUBMISSIONS);
+  const sheet = ensureSheet(ss, SHEETS.SUBMISSIONS);
   sheet.appendRow([
     payload.id || "",
     payload.type || "lifehack",
@@ -466,7 +486,7 @@ function saveSubmissionRecord(ss, payload) {
 }
 
 function saveBugRecord(ss, payload) {
-  const sheet = ss.getSheetByName(SHEETS.BUGS);
+  const sheet = ensureSheet(ss, SHEETS.BUGS);
   sheet.appendRow([
     payload.id || "",
     payload.title || payload.kind || "Баг с сайта",
@@ -496,7 +516,7 @@ function buildTelegramStats(ss) {
   const likesMap = readLikesMap(ss);
   const pub = readPublicStats(ss, likesMap);
 
-  const subRows = ss.getSheetByName(SHEETS.SUBMISSIONS).getDataRange().getValues();
+  const subRows = ensureSheet(ss, SHEETS.SUBMISSIONS).getDataRange().getValues();
   let subPending = 0, subApproved = 0;
   for (let i = 1; i < subRows.length; i++) {
     const st = String(subRows[i][9] || "").trim().toLowerCase();
@@ -504,7 +524,7 @@ function buildTelegramStats(ss) {
     else if (st === "pending" || st === "") subPending++;
   }
 
-  const bugRows = ss.getSheetByName(SHEETS.BUGS).getDataRange().getValues();
+  const bugRows = ensureSheet(ss, SHEETS.BUGS).getDataRange().getValues();
   let bugNew = 0, bugResolved = 0;
   for (let i = 1; i < bugRows.length; i++) {
     const st = String(bugRows[i][7] || "").trim().toLowerCase();
@@ -523,7 +543,7 @@ function buildTelegramStats(ss) {
 }
 
 function sendPendingList(chatId, ss) {
-  const rows = ss.getSheetByName(SHEETS.SUBMISSIONS).getDataRange().getValues();
+  const rows = ensureSheet(ss, SHEETS.SUBMISSIONS).getDataRange().getValues();
   let sent = 0;
   for (let i = rows.length - 1; i >= 1 && sent < 8; i--) {
     const r = rows[i];
@@ -542,7 +562,7 @@ function sendPendingList(chatId, ss) {
 }
 
 function sendPublishedList(chatId, ss) {
-  const rows = ss.getSheetByName(SHEETS.SUBMISSIONS).getDataRange().getValues();
+  const rows = ensureSheet(ss, SHEETS.SUBMISSIONS).getDataRange().getValues();
   let sent = 0;
   for (let i = rows.length - 1; i >= 1 && sent < 12; i--) {
     const r = rows[i];
@@ -582,24 +602,24 @@ function handleFastTelegramAction(data) {
     if (rawData === "user_lifehack" || rawData === "user_bug" || rawData === "user_cancel") {
       registerAdminIfMatched(chat, cb.from);
       if (rawData === "user_lifehack") {
-        setUserStep(chatId, "lifehack");
         tgApi("answerCallbackQuery", { callback_query_id: cb.id });
+        setUserStep(chatId, "lifehack");
         tgApi("sendMessage", {
           chat_id: chatId,
           text: "💡 Напиши свой лайфхак одним сообщением (можно с заголовком в первой строке) — я сразу передам его админам на проверку.",
           reply_markup: { inline_keyboard: [[{ text: "Отмена", callback_data: "user_cancel" }]] }
         });
       } else if (rawData === "user_bug") {
-        setUserStep(chatId, "bug");
         tgApi("answerCallbackQuery", { callback_query_id: cb.id });
+        setUserStep(chatId, "bug");
         tgApi("sendMessage", {
           chat_id: chatId,
           text: "🐞 Опиши баг одним сообщением (что именно не работает и в каком разделе) — я сразу отправлю его разработчикам.",
           reply_markup: { inline_keyboard: [[{ text: "Отмена", callback_data: "user_cancel" }]] }
         });
       } else {
-        setUserStep(chatId, null);
         tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: "Отменено" });
+        setUserStep(chatId, null);
         sendStartMenu(chatId, cb.from);
       }
       return true;
@@ -644,6 +664,19 @@ function handleFastTelegramAction(data) {
   return false;
 }
 
+function withSheetLock(fn) {
+  const lock = LockService.getScriptLock();
+  let hasLock = false;
+  try {
+    hasLock = lock.tryLock(8000);
+    return fn();
+  } finally {
+    if (hasLock) {
+      try { lock.releaseLock(); } catch (err) {}
+    }
+  }
+}
+
 function handleTelegramCallback(cb, ss) {
   const chat = cb && cb.message && cb.message.chat;
   const chatId = chat && chat.id;
@@ -653,8 +686,8 @@ function handleTelegramCallback(cb, ss) {
   const rawData = String(cb.data || "");
 
   if (rawData === "user_lifehack") {
-    setUserStep(chatId, "lifehack");
     tgApi("answerCallbackQuery", { callback_query_id: cb.id });
+    setUserStep(chatId, "lifehack");
     tgApi("sendMessage", {
       chat_id: chatId,
       text: "💡 Напиши свой лайфхак одним сообщением (можно с заголовком в первой строке) — я сразу передам его админам на проверку.",
@@ -664,8 +697,8 @@ function handleTelegramCallback(cb, ss) {
   }
 
   if (rawData === "user_bug") {
-    setUserStep(chatId, "bug");
     tgApi("answerCallbackQuery", { callback_query_id: cb.id });
+    setUserStep(chatId, "bug");
     tgApi("sendMessage", {
       chat_id: chatId,
       text: "🐞 Опиши баг одним сообщением (что именно не работает и в каком разделе) — я сразу отправлю его разработчикам.",
@@ -675,8 +708,8 @@ function handleTelegramCallback(cb, ss) {
   }
 
   if (rawData === "user_cancel") {
-    setUserStep(chatId, null);
     tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: "Отменено" });
+    setUserStep(chatId, null);
     sendStartMenu(chatId, cb.from);
     return;
   }
@@ -686,21 +719,28 @@ function handleTelegramCallback(cb, ss) {
     return;
   }
 
+  // Гасим крутилку на кнопке СРАЗУ до любых операций с таблицей
+  const quickToast = rawData.indexOf("delete_sub:") === 0 ? "Удаляю с сайта..." :
+    rawData.indexOf("approve:") === 0 ? "Публикую..." :
+    rawData.indexOf("reject:") === 0 ? "Отклоняю..." :
+    rawData.indexOf("bug_done:") === 0 ? "Отмечаю..." :
+    rawData.indexOf("bug_reject:") === 0 ? "Отклоняю..." : "";
+  tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: quickToast });
+
+  const sheetDoc = ss || SpreadsheetApp.getActiveSpreadsheet();
+
   if (rawData === "cmd_stats") {
-    tgApi("answerCallbackQuery", { callback_query_id: cb.id });
-    tgApi("sendMessage", { chat_id: chatId, text: buildTelegramStats(ss), parse_mode: "HTML" });
+    tgApi("sendMessage", { chat_id: chatId, text: buildTelegramStats(sheetDoc), parse_mode: "HTML" });
     return;
   }
 
   if (rawData === "cmd_pending") {
-    tgApi("answerCallbackQuery", { callback_query_id: cb.id });
-    sendPendingList(chatId, ss);
+    sendPendingList(chatId, sheetDoc);
     return;
   }
 
   if (rawData === "cmd_published") {
-    tgApi("answerCallbackQuery", { callback_query_id: cb.id });
-    sendPublishedList(chatId, ss);
+    sendPublishedList(chatId, sheetDoc);
     return;
   }
 
@@ -711,35 +751,29 @@ function handleTelegramCallback(cb, ss) {
   const adminName = (cb.from && cb.from.username) ? ("@" + cb.from.username) : ((cb.from && cb.from.first_name) || "админ");
 
   let statusTag = "";
-  let popupText = "";
   let nextMarkup = { inline_keyboard: [] };
 
-  if (action === "approve") {
-    const ok = updateRowStatusById(ss, SHEETS.SUBMISSIONS, 0, 9, targetId, "approved");
-    statusTag = ok ? "✅ <b>ОДОБРЕНО И ОПУБЛИКОВАНО</b>" : "⚠️ Запись не найдена";
-    popupText = ok ? "Одобрено и появилось на сайте!" : "Запись не найдена";
-    if (ok) {
-      nextMarkup = { inline_keyboard: [[{ text: "🗑 Удалить с сайта", callback_data: "delete_sub:" + targetId }]] };
+  withSheetLock(function() {
+    if (action === "approve") {
+      const ok = updateRowStatusById(sheetDoc, SHEETS.SUBMISSIONS, 0, 9, targetId, "approved");
+      statusTag = ok ? "✅ <b>ОДОБРЕНО И ОПУБЛИКОВАНО</b>" : "⚠️ Запись не найдена";
+      if (ok) {
+        nextMarkup = { inline_keyboard: [[{ text: "🗑 Удалить с сайта", callback_data: "delete_sub:" + targetId }]] };
+      }
+    } else if (action === "reject") {
+      const ok = updateRowStatusById(sheetDoc, SHEETS.SUBMISSIONS, 0, 9, targetId, "rejected");
+      statusTag = ok ? "❌ <b>ОТКЛОНЕНО</b>" : "⚠️ Запись не найдена";
+    } else if (action === "delete_sub") {
+      const ok = updateRowStatusById(sheetDoc, SHEETS.SUBMISSIONS, 0, 9, targetId, "deleted");
+      statusTag = ok ? "🗑 <b>УДАЛЕНО С САЙТА</b>" : "⚠️ Запись не найдена";
+    } else if (action === "bug_done") {
+      const ok = updateRowStatusById(sheetDoc, SHEETS.BUGS, 0, 7, targetId, "resolved");
+      statusTag = ok ? "✅ <b>ПОФИКШЕНО</b>" : "⚠️ Баг не найден";
+    } else if (action === "bug_reject") {
+      const ok = updateRowStatusById(sheetDoc, SHEETS.BUGS, 0, 7, targetId, "rejected");
+      statusTag = ok ? "❌ <b>ОТКЛОНЕНО</b>" : "⚠️ Баг не найден";
     }
-  } else if (action === "reject") {
-    const ok = updateRowStatusById(ss, SHEETS.SUBMISSIONS, 0, 9, targetId, "rejected");
-    statusTag = ok ? "❌ <b>ОТКЛОНЕНО</b>" : "⚠️ Запись не найдена";
-    popupText = ok ? "Отклонено" : "Запись не найдена";
-  } else if (action === "delete_sub") {
-    const ok = updateRowStatusById(ss, SHEETS.SUBMISSIONS, 0, 9, targetId, "deleted");
-    statusTag = ok ? "🗑 <b>УДАЛЕНО С САЙТА</b>" : "⚠️ Запись не найдена";
-    popupText = ok ? "Удалено с сайта!" : "Запись не найдена";
-  } else if (action === "bug_done") {
-    const ok = updateRowStatusById(ss, SHEETS.BUGS, 0, 7, targetId, "resolved");
-    statusTag = ok ? "✅ <b>ПОФИКШЕНО</b>" : "⚠️ Баг не найден";
-    popupText = ok ? "Отмечено как пофикшено!" : "Запись не найдена";
-  } else if (action === "bug_reject") {
-    const ok = updateRowStatusById(ss, SHEETS.BUGS, 0, 7, targetId, "rejected");
-    statusTag = ok ? "❌ <b>ОТКЛОНЕНО</b>" : "⚠️ Баг не найден";
-    popupText = ok ? "Баг отклонён" : "Запись не найдена";
-  }
-
-  tgApi("answerCallbackQuery", { callback_query_id: cb.id, text: popupText, show_alert: false });
+  });
 
   if (cb.message && statusTag) {
     const originalText = escapeTgHtml(cb.message.text || "");
@@ -773,7 +807,9 @@ function submitFromTelegram(ss, msg, kind, rawContent) {
       createdAt: now,
       status: "pending"
     };
-    saveSubmissionRecord(ss, payload);
+    withSheetLock(function() {
+      saveSubmissionRecord(ss || SpreadsheetApp.getActiveSpreadsheet(), payload);
+    });
     notifySubmission(payload);
     tgApi("sendMessage", { chat_id: chatId, text: "✅ Лайфхак отправлен админам на проверку! Спасибо 🙌" });
   } else if (kind === "bug") {
@@ -786,7 +822,9 @@ function submitFromTelegram(ss, msg, kind, rawContent) {
       createdAt: now,
       status: "new"
     };
-    saveBugRecord(ss, payload);
+    withSheetLock(function() {
+      saveBugRecord(ss || SpreadsheetApp.getActiveSpreadsheet(), payload);
+    });
     notifyBug(payload);
     tgApi("sendMessage", { chat_id: chatId, text: "✅ Баг-репорт передан разработчикам! Спасибо за помощь 🐞" });
   }
@@ -925,106 +963,103 @@ function isDuplicateCacheKey(cacheKey, ttlSeconds) {
 }
 
 function doPost(e) {
-  let data = {};
   try {
-    const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
-    data = JSON.parse(raw);
-  } catch (parseErr) {
-    return jsonResponse({ ok: false, error: "Invalid JSON" });
-  }
-
-  // Надёжная дедупликация Telegram (PropertiesService) + отсечение зависших повторов
-  if (data.update_id !== undefined) {
-    if (isDuplicateTgUpdate(data.update_id) || isStaleTgMessage(data)) {
-      return jsonResponse({ ok: true, duplicate: true });
+    let data = {};
+    try {
+      const raw = (e && e.postData && e.postData.contents) ? e.postData.contents : "{}";
+      data = JSON.parse(raw);
+    } catch (parseErr) {
+      return jsonResponse({ ok: false, error: "Invalid JSON" });
     }
-    if (handleFastTelegramAction(data)) {
-      return jsonResponse({ ok: true });
-    }
-  }
 
-  // Дедупликация заявок и баг-репортов с сайта по id
-  if (data.id && ((data.type && data.content) || (data.kind && data.description) || (data.title && data.description))) {
-    if (isDuplicateCacheKey("web_id_" + data.id, 3600)) {
-      return jsonResponse({ ok: true, duplicate: true });
-    }
-  }
-
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
-    setupSpreadsheet();
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const now = new Date().toISOString();
-
-    // 1. Обновления Telegram
-    if (data.callback_query) {
-      handleTelegramCallback(data.callback_query, ss);
-      return jsonResponse({ ok: true });
-    }
-    if (data.message) {
-      handleTelegramMessage(data.message, ss);
+    // 1. Все входящие события Telegram обрабатываются БЕЗ общего лока (чтобы кнопки и команды никогда не зависали)
+    if (data.update_id !== undefined) {
+      if (isDuplicateTgUpdate(data.update_id) || isStaleTgMessage(data)) {
+        return jsonResponse({ ok: true, duplicate: true });
+      }
+      if (handleFastTelegramAction(data)) {
+        return jsonResponse({ ok: true });
+      }
+      if (data.callback_query) {
+        handleTelegramCallback(data.callback_query, null);
+        return jsonResponse({ ok: true });
+      }
+      if (data.message) {
+        handleTelegramMessage(data.message, null);
+        return jsonResponse({ ok: true });
+      }
       return jsonResponse({ ok: true });
     }
 
-    // 2. Лайки с сайта
-    if (data.action === "like" && data.key) {
-      const sheet = ss.getSheetByName(SHEETS.LIKES);
-      const rows = sheet.getDataRange().getValues();
-      const key = String(data.key).trim();
-      const delta = Number(data.delta) >= 0 ? 1 : -1;
-      let foundRow = -1;
-      for (let i = 1; i < rows.length; i++) {
-        if (String(rows[i][0]).trim() === key) {
-          foundRow = i + 1;
-          break;
+    // Дедупликация заявок и баг-репортов с сайта по id
+    if (data.id && ((data.type && data.content) || (data.kind && data.description) || (data.title && data.description))) {
+      if (isDuplicateCacheKey("web_id_" + data.id, 3600)) {
+        return jsonResponse({ ok: true, duplicate: true });
+      }
+    }
+
+    // 2. События и отправки с сайта — под коротким локом записи в таблицу
+    return withSheetLock(function() {
+      const ss = SpreadsheetApp.getActiveSpreadsheet();
+      const now = new Date().toISOString();
+
+      // Лайки с сайта
+      if (data.action === "like" && data.key) {
+        const sheet = ensureSheet(ss, SHEETS.LIKES);
+        const rows = sheet.getDataRange().getValues();
+        const key = String(data.key).trim();
+        const delta = Number(data.delta) >= 0 ? 1 : -1;
+        let foundRow = -1;
+        for (let i = 1; i < rows.length; i++) {
+          if (String(rows[i][0]).trim() === key) {
+            foundRow = i + 1;
+            break;
+          }
         }
+        let nextCount = Math.max(0, delta);
+        if (foundRow > 0) {
+          const current = Number(rows[foundRow - 1][1] || 0);
+          nextCount = Math.max(0, current + delta);
+          sheet.getRange(foundRow, 2, 1, 2).setValues([[nextCount, now]]);
+        } else {
+          sheet.appendRow([key, nextCount, now]);
+        }
+        return jsonResponse({ ok: true, key, count: nextCount });
       }
-      let nextCount = Math.max(0, delta);
-      if (foundRow > 0) {
-        const current = Number(rows[foundRow - 1][1] || 0);
-        nextCount = Math.max(0, current + delta);
-        sheet.getRange(foundRow, 2, 1, 2).setValues([[nextCount, now]]);
-      } else {
-        sheet.appendRow([key, nextCount, now]);
+
+      // События аналитики
+      if (data.action === "event" || data.event) {
+        const sheet = ensureSheet(ss, SHEETS.EVENTS);
+        const params = data.params || {};
+        sheet.appendRow([
+          data.timestamp || now,
+          data.event || "",
+          data.tab || "",
+          params.label || params.id || params.category || "",
+          JSON.stringify(params),
+          data.viewport || ""
+        ]);
+        return jsonResponse({ ok: true });
       }
-      return jsonResponse({ ok: true, key, count: nextCount });
-    }
 
-    // 3. События аналитики
-    if (data.action === "event" || data.event) {
-      const sheet = ss.getSheetByName(SHEETS.EVENTS);
-      const params = data.params || {};
-      sheet.appendRow([
-        data.timestamp || now,
-        data.event || "",
-        data.tab || "",
-        params.label || params.id || params.category || "",
-        JSON.stringify(params),
-        data.viewport || ""
-      ]);
-      return jsonResponse({ ok: true });
-    }
+      // Предложенные материалы с сайта
+      if (data.type && data.content) {
+        saveSubmissionRecord(ss, data);
+        notifySubmission(data);
+        return jsonResponse({ ok: true });
+      }
 
-    // 4. Предложенные материалы с сайта
-    if (data.type && data.content) {
-      saveSubmissionRecord(ss, data);
-      notifySubmission(data);
-      return jsonResponse({ ok: true });
-    }
+      // Баг-репорты с сайта
+      if ((data.title || data.kind) && data.description) {
+        saveBugRecord(ss, data);
+        notifyBug(data);
+        return jsonResponse({ ok: true });
+      }
 
-    // 5. Баг-репорты с сайта
-    if ((data.title || data.kind) && data.description) {
-      saveBugRecord(ss, data);
-      notifyBug(data);
-      return jsonResponse({ ok: true });
-    }
-
-    return jsonResponse({ ok: false, error: "Unknown payload" });
+      return jsonResponse({ ok: false, error: "Unknown payload" });
+    });
   } catch (err) {
     console.error("doPost error:", err);
     return jsonResponse({ ok: false, error: String(err) });
-  } finally {
-    lock.releaseLock();
   }
 }
